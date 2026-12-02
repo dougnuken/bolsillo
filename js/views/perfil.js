@@ -19,6 +19,7 @@ import { abrirNegocios } from './cfg-ingresos.js';
 import { abrirRecurrentes } from './cfg-recurrentes.js';
 import { abrirCreditos } from './cfg-creditos.js';
 import { abrirPresupuestos } from './cfg-presupuestos.js';
+import { abrirTecho } from './cfg-techo.js';
 import { abrirCuentas } from './cfg-cuentas.js';
 import { abrirCategorias } from './cfg-categorias.js';
 import { abrirRespaldo, respaldoVencido } from './cfg-respaldo.js';
@@ -114,6 +115,10 @@ function subCreditos(creds) {
   if (!creds.length) return 'Ninguno registrado';
   const cuota = creds.reduce((s, c) => s + (Number.isInteger(c.cuotaMensual) ? c.cuotaMensual : 0), 0);
   return `${creds.length} crédito${creds.length > 1 ? 's' : ''} · cuota ${formatCOP(cuota)}/mes`;
+}
+function subTecho(config) {
+  const t = config.techoMensual;
+  return Number.isInteger(t) && t > 0 ? `${formatCOP(t)}/mes · sin créditos` : 'Apagado · el semáforo usa tu sueldo';
 }
 function subPresupuestos(config) {
   const n = Object.keys(config.presupuestos || {}).length;
@@ -271,6 +276,7 @@ export default {
             ${row(ICONS.sueldo, 'Sueldo de empleado', subSueldo(empleo), 'sueldo', { alerta: !empleo })}
             ${row(ICONS.negocios, 'Ingresos de negocios', subNegocios(negocios), 'negocios')}
             ${row(ICONS.fijos, 'Gastos fijos', subFijos(recs), 'recurrentes')}
+            ${row(ICONS.sueldo, 'Techo mensual de gasto', subTecho(config), 'techo')}
             ${row(ICONS.presupuestos, 'Presupuestos por categoría', subPresupuestos(config), 'presupuestos')}
           </div>
         </section>
@@ -309,6 +315,7 @@ export default {
         negocios: abrirNegocios,
         recurrentes: abrirRecurrentes,
         creditos: abrirCreditos,
+        techo: abrirTecho,
         presupuestos: abrirPresupuestos,
         cuentas: abrirCuentas,
         categorias: abrirCategorias,

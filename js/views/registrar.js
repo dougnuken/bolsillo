@@ -11,7 +11,7 @@
 
 import { get, put, getConfig, saveConfig, getAll, query } from '../db.js';
 import {
-  crearMovimiento, actualizar, validarMovimiento, derivarEsHormiga, crearIngreso,
+  crearMovimiento, actualizar, validarMovimiento, derivarEsHormiga, crearIngreso, AMBITOS,
 } from '../model.js';
 import { formatCOP } from '../money.js';
 import { catalogoVisible, categoriaPorId } from '../categories.js';
@@ -66,6 +66,7 @@ function fresh() {
     montoStr: '', categoriaId: '', ingresoId: '', cuenta: '', fecha: hoyISO(),
     cuotas: 1, // compra a cuotas (solo gasto en tarjeta de crédito)
     comercio: '', esFijo: false, notas: '', fuente: 'manual',
+    ambito: 'personal', // de quién es el gasto; solo 'personal' cuenta para el techo
     detalles: false, keypad: true, agregandoCuenta: false, agregandoFuente: false,
     metodoElegido: false, // ¿ya pasó la selección Teclado/Texto/Foto/Voz? (solo gasto)
     vozTexto: '', vozConfianzaBaja: false, // captura por voz (se resalta si la IA dudó)
@@ -142,7 +143,7 @@ function saveDraft() {
   const d = {
     modo: STATE.modo, montoStr: STATE.montoStr, categoriaId: STATE.categoriaId,
     cuenta: STATE.cuenta, fecha: STATE.fecha, comercio: STATE.comercio,
-    esFijo: STATE.esFijo, notas: STATE.notas, cuotas: STATE.cuotas,
+    esFijo: STATE.esFijo, notas: STATE.notas, cuotas: STATE.cuotas, ambito: STATE.ambito,
   };
   try { localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); } catch { /* cuota llena: ignorar */ }
 }
@@ -335,6 +336,23 @@ function cuentaSelector() {
   return `<div class="acct-row">${opts}${nueva}</div>${cuotasBloque}`;
 }
 
+/* Selector de ámbito: de quién es el gasto. Solo «Personal» cuenta para el techo. */
+const AMBITO_ETIQUETAS = Object.freeze({
+  personal: 'Personal', negocio: 'Negocio', terceros: 'De otra persona', reembolsable: 'Me lo devuelven', excluido: 'No contar',
+});
+function ambitoSelector() {
+  const chips = AMBITOS.map((a) => `
+    <button type="button" class="acct-chip${STATE.ambito === a ? ' is-sel' : ''}" data-ambito="${a}">${AMBITO_ETIQUETAS[a]}</button>`).join('');
+  const hint = STATE.ambito !== 'personal'
+    ? '<p class="cuotas-hint">No cuenta para tu techo del mes.</p>' : '';
+  return `
+    <div class="cuotas-field">
+      <span class="field__label">¿De quién es este gasto?</span>
+      <div class="acct-row cuotas-chips">${chips}</div>
+      ${hint}
+    </div>`;
+}
+
 /* Selector de cuotas: solo gasto en tarjeta de crédito. 1 = de contado. */
 function cuotasSelector() {
   const opciones = [1, 3, 6, 12, 24, 36];
@@ -409,6 +427,7 @@ function detallesHTML() {
         <span class="field__label">Gasto fijo (no cuenta como hormiga)</span>
         <span class="switch${STATE.esFijo ? ' is-on' : ''}" role="switch" aria-checked="${STATE.esFijo}" tabindex="0" data-act="fijo"><span class="switch__dot"></span></span>
       </label>`}
+      ${ingreso ? '' : ambitoSelector()}
       <label class="field">
         <span class="field__label">Notas</span>
         <textarea class="field__input field__textarea" id="reg-notas" rows="2" placeholder="Opcional">${esc(STATE.notas)}</textarea>
@@ -723,6 +742,9 @@ function bind() {
     b.addEventListener('click', () => { STATE.cuenta = b.dataset.cuenta; paint(); });
   });
 
+  sheetRef.querySelectorAll('[data-ambito]').forEach((b) => {
+    b.addEventListener('click', () => { STATE.ambito = b.dataset.ambito; scheduleSave(); paint(); });
+  });
   sheetRef.querySelectorAll('[data-cuotas]').forEach((b) => {
     b.addEventListener('click', () => { STATE.cuotas = Number(b.dataset.cuotas) || 1; paint(); });
   });
@@ -1284,7 +1306,7 @@ async function guardar() {
           const c = {
             monto, categoria: STATE.categoriaId, cuenta,
             fecha: STATE.fecha, comercio: STATE.comercio.trim(),
-            esFijo: STATE.esFijo, notas: STATE.notas.trim(), cuotas,
+            esFijo: STATE.esFijo, notas: STATE.notas.trim(), cuotas, ambito: STATE.ambito,
           };
           return { ...c, esHormiga: derivarEsHormiga({ ...orig, ...c }, cfg || undefined) };
         })();
@@ -1310,7 +1332,7 @@ async function guardar() {
       const mov = crearMovimiento({
         monto, tipo: 'gasto', categoria: STATE.categoriaId, comercio: STATE.comercio.trim(),
         cuenta, fecha: STATE.fecha, fuente: STATE.fuente, esFijo: STATE.esFijo, notas: STATE.notas.trim(),
-        cuotas, recurrenteId, dedupKey: STATE.dedupKey,
+        cuotas, recurrenteId, dedupKey: STATE.dedupKey, ambito: STATE.ambito,
       }, { config: cfg || undefined });
       await put('movimientos', mov);
       guardado = mov;
@@ -1340,6 +1362,7 @@ async function abrir(mov = null, tipoInicial = 'gasto') {
       cuenta: mov.cuenta || (cuentaDefault()),
       fecha: (mov.fecha || hoyISO()).slice(0, 10), comercio: mov.comercio || '',
       esFijo: !!mov.esFijo, notas: mov.notas || '', fuente: mov.fuente || 'manual',
+      ambito: AMBITOS.includes(mov.ambito) ? mov.ambito : 'personal',
       cuotas: Number.isInteger(mov.cuotas) && mov.cuotas > 1 ? mov.cuotas : 1,
       detalles: true, keypad: true, agregandoCuenta: false, metodoElegido: true,
     };

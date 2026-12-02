@@ -319,14 +319,14 @@ function gaugeCardHTML(e) {
   return `
     <section class="card gauge-card" data-anim>
       <div class="gauge gauge--${e.color}" role="img"
-        aria-label="Llevas ${pct(e.porcentajeIngreso)} de tu sueldo gastado. Estado: ${esc(e.etiqueta)}.">
+        aria-label="Llevas ${pct(e.porcentajeIngreso)} de ${e.modoTecho ? 'tu techo' : 'tu sueldo'} gastado. Estado: ${esc(e.etiqueta)}.">
         <svg class="gauge__svg" viewBox="0 0 100 100" aria-hidden="true">
           <circle class="gauge__track" cx="50" cy="50" r="42"></circle>
           <circle class="gauge__arc gauge__arc--fill" cx="50" cy="50" r="42"></circle>
           <circle class="gauge__tick" cx="50" cy="8" r="3.2"></circle>
         </svg>
         <div class="gauge__center">
-          <span class="gauge__hint">Del sueldo</span>
+          <span class="gauge__hint">${e.modoTecho ? 'Del techo' : 'Del sueldo'}</span>
           <span class="gauge__value gauge__value--pct num">${pctGauge(e.porcentajeIngreso)}</span>
           <span class="gauge__caption">${esc(e.mensaje)}</span>
         </div>
@@ -335,7 +335,7 @@ function gaugeCardHTML(e) {
       <span class="pill pill--${e.color} gauge-state"><span class="pill__dot"></span>${esc(e.etiqueta)}</span>
 
       <p class="gauge-proj${projClase}">
-        Vas a cerrar el mes en <strong class="num">${formatCOP(e.proyeccionTotal)}</strong>
+        Vas a cerrar el mes en <strong class="num">${formatCOP(e.proyeccionTotal)}</strong>${e.modoTecho ? ` · techo <span class="num">${formatCOP(e.techoMensual)}</span>` : ''}
       </p>
     </section>`;
 }
@@ -362,13 +362,50 @@ function statRowHTML(e, dias10) {
       <div class="stat losa-negra" data-anim>
         <div class="stat__top"><span class="lbl">Gastado</span><span class="stat__ic" aria-hidden="true">${ICON_UP}</span></div>
         ${minibarrasHTML(dias10)}
-        <span class="stat__value cifra cifra--tile num">${conDivisa(formatCOP(e.variableGastado))}</span>
-        <span class="stat__sub">variable este mes</span>
+        <span class="stat__value cifra cifra--tile num">${conDivisa(formatCOP(e.modoTecho ? e.gastadoQueCuenta : e.variableGastado))}</span>
+        <span class="stat__sub">${e.modoTecho ? 'cuenta para tu techo' : 'variable este mes'}</span>
       </div>
     </div>`;
 }
 
+/* Modo techo: techo, proyección al cierre y cuánto se puede gastar por día. */
+function techoCardHTML(e) {
+  if (!e.modoTecho) return '';
+  const pasa = e.proyeccionVsTecho > 0;
+  const proy = pasa
+    ? `Vas a cerrar el mes <strong class="num">${cop(e.proyeccionVsTecho)}</strong> por encima del techo`
+    : `Vas a cerrar el mes <strong class="num">${cop(-e.proyeccionVsTecho)}</strong> por debajo del techo`;
+  const dia = e.disponibleRestante > 0
+    ? `Puedes gastar <strong class="num">${cop(e.disponiblePorDia)}</strong> por día lo que queda del mes`
+    : 'Ya llegaste al techo de este mes';
+  const aviso = e.presupuestosSuperanTecho
+    ? `<p class="techo-card__aviso">Tus topes por categoría suman <span class="num">${cop(e.sumaPresupuestos)}</span>, más que tu techo.</p>` : '';
+  return `
+    <div class="card techo-card">
+      <div class="fijos-card techo-card__row">
+        <div>
+          <span class="fijos-card__label">Techo del mes</span>
+          <span class="fijos-card__hint">Gastado que cuenta: <span class="num">${cop(e.gastadoQueCuenta)}</span></span>
+        </div>
+        <span class="fijos-card__val num">${cop(e.techoMensual)}</span>
+      </div>
+      <p class="techo-card__line${pasa ? ' techo-card__line--alerta' : ''}">${proy}</p>
+      <p class="techo-card__line">${dia}</p>
+      ${aviso}
+    </div>`;
+}
+
 function fijosCardHTML(e) {
+  if (e.modoTecho) {
+    return `
+    <div class="card fijos-card">
+      <div>
+        <span class="fijos-card__label">Fijos que cuentan</span>
+        <span class="fijos-card__hint">Sin créditos ni cuotas</span>
+      </div>
+      <span class="fijos-card__val num">${cop(e.fijosDelMes)}</span>
+    </div>`;
+  }
   const hint = e.fijosCreditos > 0
     ? `Incluye <span class="num">${cop(e.fijosCreditos)}</span> de créditos`
     : 'No entran al ritmo variable';
@@ -621,7 +658,7 @@ function categoriasMesHTML(cc) {
 function panelHTML(tab, e, negocios, historial, recs, catComp, dias10) {
   if (tab === 'analytics') return gaugeCardHTML(e) + flujoCardHTML(historial) + categoriasMesHTML(catComp);
   // dashboard: disponible/gastado + fijos + negocios + en qué se va (+ hormiga)
-  return statRowHTML(e, dias10) + fijosCardHTML(e) + negociosHTML(negocios) + categoriasHTML(e);
+  return statRowHTML(e, dias10) + techoCardHTML(e) + fijosCardHTML(e) + negociosHTML(negocios) + categoriasHTML(e);
 }
 
 /* ---- animaciones (solo transform/opacity/stroke-dashoffset/width) ---- */

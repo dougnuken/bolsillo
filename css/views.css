@@ -563,7 +563,7 @@ body[data-route="hoy"] .hoy-greet__orb:active {
 .gauge__value--pct { color: var(--text-1); transition: color var(--dur-slow) var(--ease); }
 .gauge--verde .gauge__value--pct { color: var(--semaforo-verde); }
 .gauge--ambar .gauge__value--pct { color: var(--semaforo-ambar); }
-.gauge--rojo  .gauge__value--pct { color: var(--semaforo-rojo); }
+.gauge--rojo  .gauge__value--pct { color: var(--semaforo-rojo-text); }
 @media (prefers-reduced-motion: reduce) { .gauge__value--pct { transition: none; } }
 
 /* pill de estado + proyección bajo el anillo */
@@ -2105,7 +2105,7 @@ body[data-route="asesor"] .nav-blur {
 .notif-fila:first-of-type { border-radius: var(--r-md) var(--r-md) 4px 4px; }
 .notif-fila:last-of-type { border-radius: 4px 4px var(--r-md) var(--r-md); margin-bottom: 0; }
 .notif-fila:only-of-type { border-radius: var(--r-md); }
-.notif-fila--rojo { border-left-color: var(--semaforo-rojo); }
+.notif-fila--rojo { border-left-color: var(--semaforo-rojo-text); }
 .notif-fila--ambar { border-left-color: var(--semaforo-ambar); }
 
 .notif-fila__txt { min-width: 0; }
@@ -3137,3 +3137,12 @@ select.field__input::-ms-expand { display: none; }
 .cfg-presu__label { color: var(--text-1); font-size: 16px; font-weight: var(--fw-medium); }
 .ob2__slab--centro { justify-content: center; }
 .ob2__slab--centro .ob2a { padding-top: 0; padding-bottom: var(--sp-5); }
+
+/* Modo techo mensual (Hoy): tarjeta con proyección y disponible por día. */
+.techo-card { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--gap-bento); padding: var(--sp-4) var(--sp-5); }
+.techo-card__row { padding: 0; margin: 0; background: none; box-shadow: none; }
+.techo-card__line { font-size: var(--fs-sm); color: var(--text-2); }
+.techo-card__line strong { color: var(--text-1); font-weight: var(--fw-semibold); }
+.techo-card__line--alerta strong { color: var(--semaforo-rojo-text); }
+.techo-card__aviso { font-size: var(--fs-xs); color: var(--text-2); }
+.cfg-presu-aviso { margin-top: var(--sp-3); }

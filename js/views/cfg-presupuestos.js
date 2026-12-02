@@ -26,6 +26,7 @@ export async function abrirPresupuestos({ onSaved } = {}) {
   }
 
   const actuales = config.presupuestos || {};
+  const techo = Number.isInteger(config.techoMensual) && config.techoMensual > 0 ? config.techoMensual : null;
 
   return hojaNav((api) => {
     const filas = catalogo().map((c) => {
@@ -44,10 +45,30 @@ export async function abrirPresupuestos({ onSaved } = {}) {
       ${cabecera('Presupuestos por categoría')}
       ${notaCfg('Opcional. Si le pones tope a una categoría, olbo te avisa cuando te acercas. Déjalo vacío para no ponerle límite.')}
       <div class="cfg-presu-list">${filas}</div>
+      ${techo ? `<p class="sueldo-hint cfg-presu-aviso" data-aviso hidden></p>` : ''}
       <button type="button" class="btn btn--primary btn--block btn--save" data-act="guardar">Guardar presupuestos</button>`;
 
     api.pintar(html, (panel) => {
       bindCabecera(panel, { cerrar: () => api.cerrar() });
+
+      // Con techo mensual activo: aviso en vivo si los topes por categoría suman más que el techo.
+      const aviso = panel.querySelector('[data-aviso]');
+      const revisarSuma = () => {
+        if (!aviso) return;
+        let suma = 0;
+        panel.querySelectorAll('[data-cat]').forEach((i) => {
+          const m = parseCOP((i.value || '').trim());
+          if (Number.isInteger(m) && m > 0) suma += m;
+        });
+        aviso.hidden = !(suma > techo);
+        if (suma > techo) {
+          aviso.textContent = `Tus topes suman ${formatCOP(suma)}, más que tu techo de ${formatCOP(techo)}. Revisa para que cuadren.`;
+        }
+      };
+      if (aviso) {
+        panel.querySelectorAll('[data-cat]').forEach((i) => i.addEventListener('input', revisarSuma));
+        revisarSuma();
+      }
 
       panel.querySelector('[data-act="guardar"]').addEventListener('click', async () => {
         // Mapa NUEVO: solo entran los topes válidos (>0); el resto se omite.
