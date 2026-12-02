@@ -313,20 +313,35 @@ function calcularFijosTecho(movimientos, recurrentes, prefijo) {
   return redondear(total);
 }
 
+/** Fijos YA registrados del mes que cuentan para el techo (gasto reportado, sin pendientes). */
+function fijosRegistradosTecho(movimientos, prefijo) {
+  let total = 0;
+  for (const m of movimientos) {
+    if (enMes(m, prefijo) && m.esFijo === true && cuentaParaTecho(m)) total += m.monto;
+  }
+  return redondear(total);
+}
+
+/** La proyección al cierre solo se muestra desde el día 8 (antes es puro ruido). */
+export const DIA_MIN_PROYECCION = 8;
+
 /** Estado del semáforo con techo. Reusa `base` (días, avance…) y lo sobreescribe. */
-function estadoConTecho({ techo, movs, recs, anio, mesN, prefijo, diasRestantes, avance, base, config }) {
+function estadoConTecho({ techo, movs, recs, anio, mesN, prefijo, diasRestantes, avance, base, config, dia }) {
   const variables = movs
     .filter((m) => cuentaParaTecho(m) && m.esFijo === false)
     .map((m) => ({ ...m, montoMes: porcionEnMes(m, anio, mesN) }))
     .filter((m) => m.montoMes > 0);
   const variableGastado = redondear(variables.reduce((s, m) => s + m.montoMes, 0));
   const fijosDelMes = calcularFijosTecho(movs, recs, prefijo);
-  const gastadoQueCuenta = fijosDelMes + variableGastado;
+  // Lo que se MUESTRA como gastado/disponible es solo gasto reportado (variables +
+  // fijos ya registrados); el semáforo (ritmo/color) sigue usando fijos comprometidos.
+  const gastadoQueCuenta = fijosRegistradosTecho(movs, prefijo) + variableGastado;
+  const gastadoComprometido = fijosDelMes + variableGastado;
   const baseVariable = techo - fijosDelMes;
   const porCategoria = desglosarCategorias(variables, variableGastado, config);
   const proyeccionVariable = redondear(variableGastado / avance);
   const proyeccionTotal = fijosDelMes + proyeccionVariable;
-  const disponibleRestante = baseVariable - variableGastado; // = techo - gastadoQueCuenta
+  const disponibleRestante = techo - gastadoQueCuenta; // reportado; no descuenta fijos pendientes
 
   const presup = (config && config.presupuestos) || {};
   const sumaPresupuestos = Object.values(presup).reduce((s, v) => s + (esEntero(v) && v > 0 ? v : 0), 0);
@@ -345,6 +360,8 @@ function estadoConTecho({ techo, movs, recs, anio, mesN, prefijo, diasRestantes,
     proyeccionVariable,
     proyeccionTotal,
     gastadoQueCuenta,
+    gastadoComprometido,
+    mostrarProyeccion: dia >= DIA_MIN_PROYECCION,
     proyeccionVsTecho: proyeccionTotal - techo, // >0 = te pasarías
     sumaPresupuestos,
     presupuestosSuperanTecho: sumaPresupuestos > techo,
@@ -472,7 +489,7 @@ export function calcularEstado({ ingresoEmpleo, movimientos = [], recurrentes = 
   // --- Modo techo mensual (opcional): reemplaza al sueldo como base ---
   const techo = leerTecho(config);
   if (techo != null) {
-    return estadoConTecho({ techo, movs, recs, anio, mesN, prefijo, diasRestantes, avance, base, config });
+    return estadoConTecho({ techo, movs, recs, anio, mesN, prefijo, diasRestantes, avance, base, config, dia });
   }
 
   // --- Sin sueldo configurado: nada de NaN ni divisiones por cero ---

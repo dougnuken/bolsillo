@@ -153,3 +153,27 @@ test('respaldo: el ámbito y el techo viajan en el export/import', () => {
   const fusion = fusionarConfig({ id: 'config' }, b.datos.config);
   assert.equal(fusion.techoMensual, 2_000_000);
 });
+
+test('gastado/disponible = solo gasto reportado: un fijo pendiente NO suma', () => {
+  const rec = crearRecurrente({ nombre: 'Pensión', monto: 1_000_000, diaDelMes: 28, categoria: 'colegio', cuenta: 'Efectivo' });
+  const e = calcularEstado({ ingresoEmpleo: 0, movimientos: [gasto('2026-06-05', 200_000)], recurrentes: [rec], hoy: HOY, config });
+  assert.equal(e.fijosDelMes, 1_000_000);              // comprometido (semáforo)
+  assert.equal(e.gastadoQueCuenta, 200_000);           // reportado
+  assert.equal(e.gastadoComprometido, 1_200_000);
+  assert.equal(e.disponibleRestante, 2_800_000);
+  assert.equal(e.saldoDisponible, 2_800_000);
+  assert.equal(e.disponiblePorDia, Math.round(2_800_000 / 21));
+});
+
+test('un fijo ya registrado sí cuenta como gastado', () => {
+  const e = calcularEstado({ ingresoEmpleo: 0, movimientos: [fijo('2026-06-02', 1_000_000), gasto('2026-06-05', 200_000)], hoy: HOY, config });
+  assert.equal(e.gastadoQueCuenta, 1_200_000);
+});
+
+test('proyección al cierre: oculta los días 1–7, visible desde el 8', () => {
+  const mov = [gasto('2026-06-01', 100_000)];
+  assert.equal(calcularEstado({ ingresoEmpleo: 0, movimientos: mov, hoy: '2026-06-02', config }).mostrarProyeccion, false);
+  assert.equal(calcularEstado({ ingresoEmpleo: 0, movimientos: mov, hoy: '2026-06-07', config }).mostrarProyeccion, false);
+  assert.equal(calcularEstado({ ingresoEmpleo: 0, movimientos: mov, hoy: '2026-06-08', config }).mostrarProyeccion, true);
+  assert.equal(calcularEstado({ ingresoEmpleo: 0, movimientos: mov, hoy: '2026-06-10', config }).mostrarProyeccion, true);
+});

@@ -309,9 +309,9 @@ function gaugeCardHTML(e) {
 
       <span class="pill pill--${e.color} gauge-state"><span class="pill__dot"></span>${esc(e.etiqueta)}</span>
 
-      <p class="gauge-proj${projClase}">
+      ${e.modoTecho && !e.mostrarProyeccion ? '' : `<p class="gauge-proj${projClase}">
         Vas a cerrar el mes en <strong class="num">${formatCOP(e.proyeccionTotal)}</strong>${e.modoTecho ? ` · techo <span class="num">${formatCOP(e.techoMensual)}</span>` : ''}
-      </p>
+      </p>`}
     </section>`;
 }
 
@@ -347,7 +347,8 @@ function statRowHTML(e, dias10) {
 function techoCardHTML(e) {
   if (!e.modoTecho) return '';
   const pasa = e.proyeccionVsTecho > 0;
-  const proy = pasa
+  const proy = !e.mostrarProyeccion ? ''
+    : pasa
     ? `Vas a cerrar el mes <strong class="num">${cop(e.proyeccionVsTecho)}</strong> por encima del techo`
     : `Vas a cerrar el mes <strong class="num">${cop(-e.proyeccionVsTecho)}</strong> por debajo del techo`;
   const dia = e.disponibleRestante > 0
@@ -360,11 +361,11 @@ function techoCardHTML(e) {
       <div class="fijos-card techo-card__row">
         <div>
           <span class="fijos-card__label">Techo del mes</span>
-          <span class="fijos-card__hint">Gastado que cuenta: <span class="num">${cop(e.gastadoQueCuenta)}</span></span>
+          <span class="fijos-card__hint">Gastado: <span class="num">${cop(e.gastadoQueCuenta)}</span></span>
         </div>
         <span class="fijos-card__val num">${cop(e.techoMensual)}</span>
       </div>
-      <p class="techo-card__line${pasa ? ' techo-card__line--alerta' : ''}">${proy}</p>
+      ${proy ? `<p class="techo-card__line${pasa ? ' techo-card__line--alerta' : ''}">${proy}</p>` : ''}
       <p class="techo-card__line">${dia}</p>
       ${aviso}
     </div>`;
