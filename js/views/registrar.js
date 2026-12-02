@@ -456,7 +456,9 @@ function textoTope() {
   if (i.t.teQuedan < 0) {
     return { texto: `Ya te pasaste por ${formatCOP(-i.t.teQuedan)} en ${i.label} este mes`, cls: ' topes-viva--rojo' };
   }
-  return { texto: `Te quedan ${formatCOP(i.t.teQuedan)} en ${i.label} este mes`, cls: i.t.color === 'verde' ? '' : ` topes-viva--${i.t.color}` };
+  const cls = i.t.color === 'verde' ? '' : ` topes-viva--${i.t.color}`;
+  if (m > 0) return { texto: `Después de este gasto te quedan ${formatCOP(sobra)} en ${i.label}`, cls };
+  return { texto: `Te quedan ${formatCOP(i.t.teQuedan)} en ${i.label} este mes`, cls };
 }
 function syncTope() {
   const el = sheetRef && sheetRef.querySelector('#reg-tope');
