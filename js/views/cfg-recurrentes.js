@@ -8,7 +8,9 @@
    ============================================================ */
 
 import { getAll, put, del, getConfig } from '../db.js';
-import { crearRecurrente, actualizar } from '../model.js';
+import { crearRecurrente, actualizar, AMBITOS, AMBITO_ETIQUETAS } from '../model.js';
+import { aplicaEnMes, montoReferencia } from '../recurring.js';
+import { leerTecho, recurrenteCuentaParaTecho } from '../budget.js';
 import { parseCOP, formatCOP } from '../money.js';
 import { catalogoVisible, categoriaPorId } from '../categories.js';
 import { confirmar } from '../overlay.js';
@@ -26,11 +28,13 @@ import {
 export async function abrirRecurrentes({ onSaved } = {}) {
   let recurrentes = [];
   let cuentas = [];
+  let techo = false; // con techo mensual se habilitan ámbito, cobro automático y "solo este mes"
 
   async function recargar() {
     const [recs, cfg] = await Promise.all([getAll('recurrentes'), getConfig()]);
     recurrentes = recs.slice().sort((a, b) => (a.diaDelMes || 0) - (b.diaDelMes || 0));
     cuentas = Array.isArray(cfg.cuentas) ? cfg.cuentas : [];
+    techo = leerTecho(cfg) != null;
   }
 
   try {
@@ -41,7 +45,11 @@ export async function abrirRecurrentes({ onSaved } = {}) {
     return;
   }
 
-  const avisar = () => { if (typeof onSaved === 'function') onSaved(); };
+  const avisar = () => {
+    if (typeof onSaved === 'function') onSaved();
+    // Que olbo recalcule ya (genera cobros automáticos del día, repinta Hoy).
+    try { window.dispatchEvent(new CustomEvent('bolsillo:recurrentes-cambiaron')); } catch { /* noop */ }
+  };
 
   return hojaNav((api) => {
     /* ---- lista ---- */
@@ -52,6 +60,11 @@ export async function abrirRecurrentes({ onSaved } = {}) {
           const exc = r.excepciones && r.excepciones[mes];
           let meta = `Día ${r.diaDelMes} · ${categoriaPorId(r.categoria).label}`;
           if (r.esVariable) meta += ' · valor variable';
+          if (techo) {
+            if (r.soloMes) meta += ' · solo ' + mesLegible(new Date(`${r.soloMes}-01T12:00:00`));
+            if (r.automatico) meta += ' · se cobra solo';
+            if (r.ambito && r.ambito !== 'personal') meta += ` · ${AMBITO_ETIQUETAS[r.ambito] || r.ambito}`;
+          }
           if (!r.activo) meta += ' · pausado';
           else if (exc && exc.saltar === true) meta += ' · saltado este mes';
           else if (exc && Number.isInteger(exc.monto)) meta += ` · este mes ${formatCOP(exc.monto)}`;
@@ -63,16 +76,21 @@ export async function abrirRecurrentes({ onSaved } = {}) {
         }).join('')
         : vacioCfg('Aún no registras gastos fijos (arriendo, colegio, seguros…).');
 
-      const total = recurrentes
-        .filter((r) => r.activo)
-        .reduce((s, r) => s + (r.monto || 0), 0);
+      // Con techo: lo que de verdad compromete ESTE mes (variables por su estimado,
+      // sin lo puntual de otros meses ni lo que no es personal).
+      const total = techo
+        ? recurrentes
+          .filter((r) => aplicaEnMes(r, mes) && recurrenteCuentaParaTecho(r))
+          .reduce((s, r) => s + (montoReferencia(r, mes) || 0), 0)
+        : recurrentes.filter((r) => r.activo).reduce((s, r) => s + (r.monto || 0), 0);
 
       const html = `
         ${cabecera('Gastos fijos', {
     sub: recurrentes.length ? `Comprometido al mes: <strong class="num">${esc(formatCOP(total))}</strong>` : '',
   })}
         <div class="cfg-list">${filas}</div>
-        ${botonAgregar('Agregar gasto fijo')}`;
+        ${botonAgregar('Agregar gasto fijo')}
+        ${techo ? botonAgregar('Agregar compromiso de solo este mes', 'puntual') : ''}`;
 
       api.pintar(html, (panel) => {
         bindCabecera(panel, { cerrar: () => api.cerrar() });
@@ -83,12 +101,17 @@ export async function abrirRecurrentes({ onSaved } = {}) {
           });
         });
         panel.querySelector('[data-act="nuevo"]').addEventListener('click', () => pantallaForm(null));
+        const pun = panel.querySelector('[data-act="puntual"]');
+        if (pun) pun.addEventListener('click', () => pantallaForm(null, { puntual: true }));
       });
     }
 
     /* ---- formulario ---- */
-    function pantallaForm(rec) {
+    function pantallaForm(rec, { puntual = false } = {}) {
       const esNuevo = !rec;
+      const esPuntual = !!(rec && rec.soloMes) || puntual;
+      const esAuto = !!(rec && rec.automatico);
+      let ambito = rec && AMBITOS.includes(rec.ambito) ? rec.ambito : 'personal';
       const mes = mesActual();
       const exc = (rec && rec.excepciones && rec.excepciones[mes]) || null;
       const saltado = !!(exc && exc.saltar === true);
@@ -142,7 +165,26 @@ export async function abrirRecurrentes({ onSaved } = {}) {
             <span class="field__label">Cuenta</span>
             <select class="field__input field__select" id="rec-cuenta">${cuentasOpt}</select>
           </label>
-          <label class="field" id="rec-modo-wrap"${esVar ? ' hidden' : ''}>
+          ${techo ? `
+          <div class="cuotas-field" id="rec-ambito">
+            <span class="field__label">¿De quién es este gasto?</span>
+            <div class="acct-row cuotas-chips">${AMBITOS.map((a) => `
+              <button type="button" class="acct-chip${ambito === a ? ' is-sel' : ''}" data-ambito="${a}">${esc(AMBITO_ETIQUETAS[a])}</button>`).join('')}</div>
+            <p class="cuotas-hint">Solo «Personal» cuenta para tu techo; los demás se muestran aparte.</p>
+          </div>
+          <label class="field toggle-row">
+            <span class="field__label">Se cobra solo (débito automático)</span>
+            <span class="switch${esAuto ? ' is-on' : ''}" role="switch"
+              aria-checked="${esAuto}" tabindex="0" data-act="auto"><span class="switch__dot"></span></span>
+          </label>
+          <p class="sueldo-hint">Cuenta desde el día 1. Al pasar su día de cobro, olbo lo anota solo con este monto (lo puedes editar).</p>
+          <label class="field toggle-row">
+            <span class="field__label">Solo ${esc(rec && rec.soloMes ? mesLegible(new Date(`${rec.soloMes}-01T12:00:00`)) : mesLegible())}</span>
+            <span class="switch${esPuntual ? ' is-on' : ''}" role="switch"
+              aria-checked="${esPuntual}" tabindex="0" data-act="puntual"><span class="switch__dot"></span></span>
+          </label>
+          <p class="sueldo-hint">Un compromiso que aplica a un solo mes y no se repite (ej. una matrícula).</p>` : ''}
+          <label class="field" id="rec-modo-wrap"${esVar || esAuto ? ' hidden' : ''}>
             <span class="field__label">Cómo registrarlo</span>
             <select class="field__input field__select" id="rec-modo">
               <option value="confirmar"${!rec || rec.modo === 'confirmar' ? ' selected' : ''}>Preguntarme cada mes</option>
@@ -177,6 +219,11 @@ export async function abrirRecurrentes({ onSaved } = {}) {
       api.pintar(html, (panel) => {
         bindCabecera(panel, { atras: pantallaLista, cerrar: () => api.cerrar() });
 
+        const isOn = (act) => {
+          const sw = panel.querySelector(`.switch[data-act="${act}"]`);
+          return !!sw && sw.classList.contains('is-on');
+        };
+
         // segmented Fijo exacto / Valor variable: cambia si el monto es obligatorio.
         let esVariable = esVar;
         const seg = panel.querySelector('#rec-tipo-seg');
@@ -198,7 +245,14 @@ export async function abrirRecurrentes({ onSaved } = {}) {
               : 'Su monto es siempre el mismo (arriendo, colegio, seguros…).';
             // El modo "auto/preguntar" no aplica a los variables (siempre preguntan).
             const modoWrap = panel.querySelector('#rec-modo-wrap');
-            if (modoWrap) modoWrap.hidden = esVariable;
+            if (modoWrap) modoWrap.hidden = esVariable || isOn('auto');
+          });
+        });
+
+        panel.querySelectorAll('[data-ambito]').forEach((b) => {
+          b.addEventListener('click', () => {
+            ambito = b.dataset.ambito;
+            panel.querySelectorAll('[data-ambito]').forEach((o) => o.classList.toggle('is-sel', o === b));
           });
         });
 
@@ -208,6 +262,10 @@ export async function abrirRecurrentes({ onSaved } = {}) {
             const on = !sw.classList.contains('is-on');
             sw.classList.toggle('is-on', on);
             sw.setAttribute('aria-checked', String(on));
+            if (sw.dataset.act === 'auto') {
+              const modoWrap = panel.querySelector('#rec-modo-wrap');
+              if (modoWrap) modoWrap.hidden = on || esVariable;
+            }
             if (sw.dataset.act === 'saltar') {
               const wrap = panel.querySelector('#rec-exc-monto-wrap');
               if (wrap) wrap.hidden = on; // saltar y "monto distinto" son excluyentes
@@ -232,6 +290,16 @@ export async function abrirRecurrentes({ onSaved } = {}) {
           if (!cuenta) { toast('Necesitas al menos una cuenta. Créala en Ajustes → Cuentas.', { icono: false, ms: 3600 }); return; }
 
           const activo = panel.querySelector('.switch[data-act="activo"]').classList.contains('is-on');
+          const automatico = techo ? isOn('auto') : !!(rec && rec.automatico);
+          if (automatico && montoCampo == null) {
+            toast('Escribe cuánto suele ser para que olbo pueda anotarlo solo');
+            panel.querySelector('#rec-monto').focus();
+            return;
+          }
+          // Solo este mes: conserva el mes original al editar; si no, el actual.
+          const soloMes = techo
+            ? (isOn('puntual') ? ((rec && rec.soloMes) || mes) : null)
+            : (rec && rec.soloMes) || null;
           const campos = {
             nombre,
             esVariable,
@@ -245,6 +313,10 @@ export async function abrirRecurrentes({ onSaved } = {}) {
             // El modo no aplica a variables (siempre preguntan): forzamos 'confirmar'.
             modo: esVariable ? 'confirmar' : panel.querySelector('#rec-modo').value,
             activo,
+            // Sin techo estos campos no se tocan (se conservan los que ya tenía).
+            ambito: techo ? ambito : ((rec && rec.ambito) || 'personal'),
+            automatico,
+            soloMes,
           };
 
           try {

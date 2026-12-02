@@ -12,6 +12,8 @@ import { getAll, getConfig } from '../db.js';
 import { calcularEstado, resumenNegocios, historialAhorro, gastoCategoriasComparado } from '../budget.js';
 import { mesesConDatos, etiquetaMes, finDeMes, mesVecino, mesPorDefecto } from '../meses.js';
 import { formatCOP } from '../money.js';
+import { fijosDelMes } from '../fijos-mes.js';
+import { metricaHoy, gastoUltimosDias } from '../hoy-calculos.js';
 import { hoyISO } from '../fechas.js';
 import { categoriaPorId } from '../categories.js';
 import { abrirSueldo } from './sueldo-sheet.js';
@@ -82,18 +84,6 @@ const ICON_CHEV_DER =
 const ICON_SEARCH =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>';
 
-/* Métrica del día: neto de HOY (ingresos − gastos del día). Verde si entró
-   plata, rojo si se gastó, neutro si no hubo movimientos. */
-function metricaHoy(movimientos, hoy) {
-  const hISO = hoyISO(hoy);
-  let gasto = 0, ingreso = 0, n = 0;
-  for (const m of (movimientos || [])) {
-    if (!m || m.fecha !== hISO) continue;
-    if (m.tipo === 'ingreso') { ingreso += m.monto || 0; n++; }
-    else if (m.tipo === 'gasto') { gasto += m.monto || 0; n++; }
-  }
-  return { gasto, ingreso, neto: ingreso - gasto, n };
-}
 /* Sobre la aurora el delta va neutro (tinta): el signo ya dice si entró o salió
    plata, y el verde/rojo del semáforo no se lee sobre el lila. */
 function deltaClaseHoy(m) {
@@ -106,22 +96,6 @@ function deltaInnerHoy(m) {
   const cuenta = `${m.n} movimiento${m.n !== 1 ? 's' : ''}`;
   const monto = formatCOP(Math.abs(m.neto)).replace('$', '$\u2009');
   return `<b class="num">${signo}${esc(monto)}</b> hoy en ${cuenta}`;
-}
-
-/* Gasto VARIABLE de cada uno de los últimos `n` días (el de hoy al final), para
-   las minibarras de la losa negra. Solo decora: no entra al semáforo. */
-function gastoUltimosDias(movimientos, hoy, n) {
-  const dias = [];
-  for (let k = n - 1; k >= 0; k--) {
-    const d = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - k);
-    dias.push(hoyISO(d));
-  }
-  const total = new Map(dias.map((f) => [f, 0]));
-  for (const m of (movimientos || [])) {
-    if (m && m.tipo === 'gasto' && m.esFijo === false && total.has(m.fecha)) total.set(m.fecha, total.get(m.fecha) + (m.monto || 0));
-  }
-  const valores = dias.map((f) => total.get(f));
-  return valores.some((v) => v > 0) ? valores : [];
 }
 
 /** Iniciales para el avatar: "Ana Pérez" → "AP". Vacío → ''. */
@@ -395,6 +369,56 @@ function techoCardHTML(e) {
     </div>`;
 }
 
+const ESTADO_FIJO_TXT = Object.freeze({ pendiente: 'Pendiente', pagado: 'Pagado', automatico: 'Cobrado automático' });
+
+function filaFijoHTML(f) {
+  const monto = Number.isInteger(f.monto)
+    ? `${f.estimado ? '≈ ' : ''}${cop(f.monto)}` : 'Por definir';
+  const etiquetas = [`día ${f.dia}`];
+  if (f.puntual) etiquetas.push('solo este mes');
+  if (f.estado === 'pendiente' && f.automatico) etiquetas.push('se cobra solo');
+  if (!f.cuenta) etiquetas.push(f.motivo);
+  const estado = f.cuenta
+    ? `<span class="fmes__estado fmes__estado--${f.estado}">${ESTADO_FIJO_TXT[f.estado]}</span>` : '';
+  return `
+    <li class="fmes__row">
+      <div class="fmes__main">
+        <span class="fmes__name">${esc(f.nombre)}</span>
+        <span class="fmes__meta">${esc(etiquetas.join(' · '))}</span>
+      </div>
+      <div class="fmes__side">
+        <span class="fmes__amt num">${monto}</span>
+        ${estado}
+      </div>
+    </li>`;
+}
+
+/* Modo techo: los compromisos del mes, visibles desde el día 1. Los que no son
+   personales se listan aparte ("no cuentan") para que el usuario los vea. */
+function fijosMesHTML(e, fm) {
+  if (!e.modoTecho || !fm || !fm.activo) return '';
+  if (!fm.cuentan.length && !fm.noCuentan.length) return fijosCardHTML(e);
+  const otros = Math.max(0, e.fijosDelMes - fm.comprometido);
+  const filas = fm.cuentan.map(filaFijoHTML).join('');
+  const aparte = fm.noCuentan.length ? `
+      <p class="fmes__sub">No cuentan para tu techo</p>
+      <ul class="fmes__list fmes__list--aparte">${fm.noCuentan.map(filaFijoHTML).join('')}</ul>` : '';
+  const extra = otros > 0
+    ? `<p class="fmes__otros">Más <span class="num">${cop(otros)}</span> de fijos que registraste a mano</p>` : '';
+  return `
+    <div class="card fmes">
+      <div class="fmes__head">
+        <div>
+          <span class="fijos-card__label">Fijos del mes</span>
+          <span class="fijos-card__hint">Comprometido <span class="num">${cop(fm.comprometido)}</span> · pagado <span class="num">${cop(fm.pagado)}</span></span>
+        </div>
+        <span class="fijos-card__val num">${cop(e.fijosDelMes)}</span>
+      </div>
+      ${filas ? `<ul class="fmes__list">${filas}</ul>` : ''}
+      ${extra}${aparte}
+    </div>`;
+}
+
 function fijosCardHTML(e) {
   if (e.modoTecho) {
     return `
@@ -655,10 +679,10 @@ function categoriasMesHTML(cc) {
 }
 
 /* Contenido de cada pestaña del Hoy. */
-function panelHTML(tab, e, negocios, historial, recs, catComp, dias10) {
+function panelHTML(tab, e, negocios, historial, recs, catComp, dias10, fijosMes) {
   if (tab === 'analytics') return gaugeCardHTML(e) + flujoCardHTML(historial) + categoriasMesHTML(catComp);
   // dashboard: disponible/gastado + fijos + negocios + en qué se va (+ hormiga)
-  return statRowHTML(e, dias10) + techoCardHTML(e) + fijosCardHTML(e) + negociosHTML(negocios) + categoriasHTML(e);
+  return statRowHTML(e, dias10) + techoCardHTML(e) + (e.modoTecho ? fijosMesHTML(e, fijosMes) : fijosCardHTML(e)) + negociosHTML(negocios) + categoriasHTML(e);
 }
 
 /* ---- animaciones (solo transform/opacity/stroke-dashoffset/width) ---- */
@@ -752,7 +776,7 @@ function mostrarPanel(root, tab, datos, animar) {
     vigilarAnimaciones(root);
     return;
   }
-  body.innerHTML = panelHTML(tab, datos.estado, datos.negocios, datos.historial, datos.recs, datos.catComp, datos.dias10);
+  body.innerHTML = panelHTML(tab, datos.estado, datos.negocios, datos.historial, datos.recs, datos.catComp, datos.dias10, datos.fijosMes);
   if (tab === 'analytics') {
     animarAnillo(body, datos.estado);
     indexar(body.querySelectorAll('.ahorro__bar'));
@@ -815,6 +839,7 @@ async function pintar(root) {
   let metricaDia = null;
   let catComp = null;
   let dias10 = [];
+  let fijosMes = null;
   try {
     const [ingresos, movimientos, recurrentes, creditos, config] = await Promise.all([
       getAll('ingresos'), getAll('movimientos'), getAll('recurrentes'), getAll('creditos'), getConfig(),
@@ -836,8 +861,9 @@ async function pintar(root) {
     if (!mesVisto || !mesesDisp.includes(mesVisto)) mesVisto = mesPorDefecto({ movimientos, hoy });
     catComp = gastoCategoriasComparado({ movimientos, hoy: finDeMes(mesVisto) || hoy, top: 6 });
     recs = recurrentes || [];
-    metricaDia = metricaHoy(movimientos, hoy);
-    dias10 = gastoUltimosDias(movimientos, hoy, 10);
+    metricaDia = metricaHoy(movimientos, hoy, config);
+    dias10 = gastoUltimosDias(movimientos, hoy, 10, config);
+    fijosMes = fijosDelMes({ recurrentes, movimientos, hoy, config });
   } catch (err) {
     console.warn('[Bolsillo] no se pudo calcular el estado de Hoy:', err);
     body.innerHTML = '<p class="hoy-error">No se pudieron cargar tus datos. Reintenta.</p>';
@@ -875,7 +901,7 @@ async function pintar(root) {
   const nameEl = root.querySelector('#hoy-name');
   if (nameEl) nameEl.innerHTML = saludoHTML(nombre);
 
-  const datos = { estado, negocios, historial, recs, catComp, dias10 };
+  const datos = { estado, negocios, historial, recs, catComp, dias10, fijosMes };
   root.querySelectorAll('[data-hoy-tab]').forEach((b) => {
     b.addEventListener('click', () => mostrarPanel(root, b.dataset.hoyTab, datos, true));
   });

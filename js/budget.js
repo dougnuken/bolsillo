@@ -10,6 +10,9 @@
    variable el día 28 va bien; gastar 80% el día 10 es alerta.
    ============================================================ */
 
+import { aplicaEnMes, montoReferencia } from './recurring.js';
+import { movimientoEmparejado } from './reconciliacion.js';
+
 /* Umbral de la banda ámbar→rojo (razón ritmo/avance). Configurable. */
 export const UMBRAL_AMARILLO_DEFAULT = 1.25;
 
@@ -275,10 +278,21 @@ export function cuentaParaTecho(m) {
   return !!m && m.tipo === 'gasto' && esPersonal(m) && !esDeCredito(m);
 }
 
+/** ¿Este recurrente cuenta para el techo? Personal y que no sea un crédito. PURA. */
+export function recurrenteCuentaParaTecho(rec) {
+  return !!rec && esPersonal(rec) && rec.categoria !== 'creditos' && !rec.creditoId;
+}
+
 /**
  * Fijos del mes que cuentan para el techo: fijos registrados (personales, sin
- * créditos) + recurrentes EXACTOS pendientes (sin crédito, respetando
- * excepciones). Sin cuotas abstractas de créditos.
+ * créditos) + recurrentes pendientes que reservan su monto de referencia
+ * (respetando excepciones, ámbito y compromisos de un solo mes):
+ *  · exactos → su monto;
+ *  · de valor variable → su estimado, MIENTRAS no se registre el real del mes
+ *    (al registrarlo cuenta el real, nunca ambos);
+ *  · con cobro automático → comprometidos desde el día 1 (y si ya hay un cargo
+ *    emparejado sin vincular, ese cuenta y no se reserva otra vez).
+ * Sin cuotas abstractas de créditos.
  */
 function calcularFijosTecho(movimientos, recurrentes, prefijo) {
   let total = 0;
@@ -289,12 +303,11 @@ function calcularFijosTecho(movimientos, recurrentes, prefijo) {
     if (cuentaParaTecho(m)) total += m.monto;
   }
   for (const rec of recurrentes) {
-    if (!rec || rec.activo !== true || rec.esVariable === true) continue;
+    if (!aplicaEnMes(rec, prefijo)) continue;
     if (recIds.has(rec.id)) continue;
-    if (rec.categoria === 'creditos' || rec.creditoId) continue;
-    const exc = rec.excepciones && rec.excepciones[prefijo];
-    if (exc && exc.saltar === true) continue;
-    const monto = exc && esEntero(exc.monto) ? exc.monto : rec.monto;
+    if (!recurrenteCuentaParaTecho(rec)) continue;
+    if (rec.automatico === true && movimientoEmparejado({ rec, movimientos, prefijo })) continue;
+    const monto = montoReferencia(rec, prefijo);
     if (esEntero(monto)) total += monto;
   }
   return redondear(total);

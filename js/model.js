@@ -11,6 +11,9 @@
    techo mensual (los demás se registran pero no pesan). Ausente = personal. */
 export const AMBITOS = Object.freeze(['personal', 'negocio', 'terceros', 'reembolsable', 'excluido']);
 export const AMBITO_DEFAULT = 'personal';
+export const AMBITO_ETIQUETAS = Object.freeze({
+  personal: 'Personal', negocio: 'Negocio', terceros: 'De otra persona', reembolsable: 'Me lo devuelven', excluido: 'No contar',
+});
 
 export const TIPOS_MOVIMIENTO = Object.freeze(['gasto', 'ingreso', 'pago_credito', 'transferencia']);
 export const FUENTES_MOVIMIENTO = Object.freeze(['manual', 'foto', 'pdf', 'recurrente', 'voz']);
@@ -109,6 +112,9 @@ export function crearMovimiento(datos = {}, { now = new Date(), config } = {}) {
     // Ámbito (personal | negocio | terceros | reembolsable | excluido). Solo el
     // personal cuenta para el techo mensual. Valor desconocido → personal.
     ambito: AMBITOS.includes(datos.ambito) ? datos.ambito : AMBITO_DEFAULT,
+    // Cobro automático: lo generó olbo el día de cobro del fijo (no lo registró
+    // el usuario). Solo se escribe cuando es true, para no tocar los demás.
+    ...(datos.automatico === true ? { automatico: true } : {}),
   };
   base.esHormiga = derivarEsHormiga(base, config ?? configDefault());
 
@@ -186,6 +192,13 @@ export function crearRecurrente(datos = {}, { now = new Date() } = {}) {
     modo: datos.modo ?? 'confirmar',
     activo: datos.activo !== false,
     excepciones: datos.excepciones && typeof datos.excepciones === 'object' ? { ...datos.excepciones } : {},
+    // Modo techo: de quién es el fijo (solo `personal` cuenta), si el banco lo
+    // cobra solo (débito automático) y, si es un compromiso puntual, el único
+    // mes ('YYYY-MM') en que aplica. Ausentes en datos viejos = personal, no
+    // automático, todos los meses.
+    ambito: AMBITOS.includes(datos.ambito) ? datos.ambito : AMBITO_DEFAULT,
+    automatico: datos.automatico === true,
+    soloMes: typeof datos.soloMes === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(datos.soloMes) ? datos.soloMes : null,
   };
   const v = validarRecurrente(base);
   if (!v.ok) throw new Error('Recurrente inválido: ' + v.errores.join(' '));
@@ -216,6 +229,9 @@ export function validarRecurrente(obj = {}) {
   if (!MODOS_RECURRENTE.includes(obj.modo)) errores.push(`Modo inválido: "${obj.modo}". Use auto o confirmar.`);
   if (typeof obj.activo !== 'boolean') errores.push('activo debe ser booleano.');
   if (!obj.excepciones || typeof obj.excepciones !== 'object') errores.push('excepciones debe ser un objeto.');
+  if (obj.ambito != null && !AMBITOS.includes(obj.ambito)) errores.push(`Ámbito inválido: "${obj.ambito}".`);
+  if (obj.automatico != null && typeof obj.automatico !== 'boolean') errores.push('automatico debe ser booleano.');
+  if (obj.soloMes != null && !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(obj.soloMes))) errores.push('soloMes debe ser YYYY-MM o quedar vacío.');
   return errores.length ? { ok: false, errores } : { ok: true, value: obj };
 }
 

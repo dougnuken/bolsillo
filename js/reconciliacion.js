@@ -88,3 +88,28 @@ export function sugerirFijo({ gasto, recurrentes = [], movimientos = [], hoy = n
   }
   return mejor;
 }
+
+/**
+ * Movimiento del mes que ya "es" este fijo, o null. PURA.
+ *
+ * Sirve para el cobro automático: antes de generar el cargo del mes hay que ver
+ * si ya existe uno (vinculado por `recurrenteId`, o sin vincular pero que se
+ * parece: mismo nombre, o misma categoría y monto cercano), p. ej. porque el
+ * usuario lo registró a mano o lo importó de un extracto. Así no se duplica.
+ *
+ * @param {{rec:object, movimientos?:object[], prefijo:string}} args  prefijo 'YYYY-MM'
+ * @returns {{mov:object, vinculado:boolean}|null}
+ */
+export function movimientoEmparejado({ rec, movimientos = [], prefijo } = {}) {
+  if (!rec || !prefijo || !Array.isArray(movimientos)) return null;
+  const delMes = movimientos.filter((m) => m && typeof m.fecha === 'string' && m.fecha.slice(0, 7) === prefijo);
+  const vinc = delMes.find((m) => m.recurrenteId === rec.id);
+  if (vinc) return { mov: vinc, vinculado: true };
+  for (const m of delMes) {
+    if (m.tipo !== 'gasto' || m.recurrenteId) continue;
+    const nombre = nombreParecido(m.comercio, rec.nombre);
+    const catMonto = !!m.categoria && m.categoria === rec.categoria && montoCercano(m, rec);
+    if (nombre || catMonto) return { mov: m, vinculado: false };
+  }
+  return null;
+}

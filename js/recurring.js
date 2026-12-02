@@ -7,6 +7,7 @@
 
 import { crearMovimiento } from './model.js';
 import { hoyISO } from './fechas.js';
+import { movimientoEmparejado } from './reconciliacion.js';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -16,7 +17,7 @@ function ultimoDiaDelMes(anio, mes) {
 }
 
 /** Fecha ISO YYYY-MM-DD del recurrente en ese mes, con clamp de día. */
-function fechaEnMes(rec, anio, mes) {
+export function fechaEnMes(rec, anio, mes) {
   const dia = Math.min(rec.diaDelMes, ultimoDiaDelMes(anio, mes));
   return `${anio}-${pad2(mes)}-${pad2(dia)}`;
 }
@@ -31,6 +32,29 @@ function yaMaterializado(movimientos, recId, prefijo) {
   return movimientos.some(
     (m) => m && m.recurrenteId === recId && typeof m.fecha === 'string' && m.fecha.startsWith(prefijo),
   );
+}
+
+/**
+ * ¿Este recurrente aplica en el mes `prefijo` ('YYYY-MM')? Activo, no saltado y,
+ * si es un compromiso de solo un mes, que sea ese. PURA.
+ */
+export function aplicaEnMes(rec, prefijo) {
+  if (!rec || rec.activo !== true) return false;
+  if (typeof rec.soloMes === 'string' && rec.soloMes && rec.soloMes !== prefijo) return false;
+  const exc = rec.excepciones && rec.excepciones[prefijo];
+  return !(exc && exc.saltar === true);
+}
+
+/**
+ * Monto de REFERENCIA del fijo en el mes: la excepción del mes si hay; si no,
+ * el monto (exacto) o el estimado (variable). null si no hay ninguno. PURA.
+ */
+export function montoReferencia(rec, prefijo) {
+  if (!rec) return null;
+  const exc = rec.excepciones && rec.excepciones[prefijo];
+  if (exc && Number.isInteger(exc.monto) && exc.monto > 0) return exc.monto;
+  const base = rec.esVariable === true ? rec.montoEstimado : rec.monto;
+  return Number.isInteger(base) && base > 0 ? base : null;
 }
 
 /**
@@ -51,6 +75,7 @@ function solicitudVariable(rec, fecha) {
     esFijo: true,
     fuente: 'recurrente',
     montoEstimado: Number.isInteger(rec.montoEstimado) ? rec.montoEstimado : null,
+    ambito: rec.ambito || 'personal',
   });
 }
 
@@ -76,14 +101,22 @@ function solicitudVariable(rec, fecha) {
  * @param {number} mes  1-based (1=enero)
  * @param {Date} [now]  inyectable para pruebas deterministas
  * @param {object} [config]  para derivar esHormiga (los fijos nunca lo son)
- * @returns {{auto: object[], porConfirmar: object[]}}
+ *  - MODO TECHO (config.techoMensual) + rec.automatico:true (débito automático):
+ *    al llegar su día se genera el movimiento del mes con el monto de referencia,
+ *    marcado `automatico:true`, SOLO si no hay ya uno emparejado ese mes. Si el
+ *    emparejado existe pero sin vincular, va a `vinculos` para enlazarlo.
+ *  - rec.soloMes ('YYYY-MM'): compromiso puntual, solo se materializa ese mes.
+ *
+ * @returns {{auto: object[], porConfirmar: object[], vinculos: {movId:string, recurrenteId:string}[]}}
  */
 export function materializarMes(recurrentes, movimientosExistentes, anio, mes, now = new Date(), config) {
   const auto = [];
   const porConfirmar = [];
+  const vinculos = [];
   if (!Array.isArray(recurrentes) || !Array.isArray(movimientosExistentes)) {
-    return { auto, porConfirmar };
+    return { auto, porConfirmar, vinculos };
   }
+  const modoTecho = !!(config && Number.isInteger(config.techoMensual) && config.techoMensual > 0);
 
   const prefijo = prefijoMes(anio, mes);
   // Fecha LOCAL de hoy (no UTC): coherente con anio/mes que vienen de now local.
@@ -93,6 +126,9 @@ export function materializarMes(recurrentes, movimientosExistentes, anio, mes, n
 
   for (const rec of recurrentes) {
     if (!rec || rec.activo !== true) continue;
+
+    // Compromiso puntual de otro mes: no aplica aquí.
+    if (typeof rec.soloMes === 'string' && rec.soloMes && rec.soloMes !== prefijo) continue;
 
     const clave = prefijo; // llave de excepción "YYYY-MM"
     const excepcion = rec.excepciones && rec.excepciones[clave];
@@ -104,6 +140,29 @@ export function materializarMes(recurrentes, movimientosExistentes, anio, mes, n
 
     // Ya existe → idempotencia (aplica igual a exactos y variables).
     if (yaMaterializado(movimientosExistentes, rec.id, prefijo)) continue;
+
+    // Cobro automático (solo con techo): el banco lo cobra solo, el usuario no lo
+    // registra. Si ya hay un cargo emparejado ese mes, no se duplica.
+    if (modoTecho && rec.automatico === true) {
+      const emp = movimientoEmparejado({ rec, movimientos: movimientosExistentes, prefijo });
+      if (emp) {
+        if (!emp.vinculado) vinculos.push({ movId: emp.mov.id, recurrenteId: rec.id });
+        continue;
+      }
+      const ref = montoReferencia(rec, prefijo);
+      if (ref != null) {
+        auto.push(crearMovimiento(
+          {
+            fecha, monto: ref, tipo: 'gasto', categoria: rec.categoria || '', comercio: rec.nombre || '',
+            cuenta: rec.cuenta, fuente: 'recurrente', esFijo: true, recurrenteId: rec.id,
+            ambito: rec.ambito, automatico: true,
+          },
+          { now, config },
+        ));
+        continue;
+      }
+      // sin monto de referencia no se inventa nada: cae al flujo normal (pregunta)
+    }
 
     // Valor variable: no se conoce el monto → siempre se pregunta (nunca auto).
     if (rec.esVariable === true) {
@@ -124,6 +183,7 @@ export function materializarMes(recurrentes, movimientosExistentes, anio, mes, n
         fuente: 'recurrente',
         esFijo: true, // un gasto fijo nunca es hormiga
         recurrenteId: rec.id,
+        ambito: rec.ambito,
       },
       { now, config },
     );
@@ -131,5 +191,5 @@ export function materializarMes(recurrentes, movimientosExistentes, anio, mes, n
     (rec.modo === 'auto' ? auto : porConfirmar).push(mov);
   }
 
-  return { auto, porConfirmar };
+  return { auto, porConfirmar, vinculos };
 }

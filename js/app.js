@@ -488,10 +488,18 @@ async function correrRecurrentes() {
   const [recs, movs, cfg] = await Promise.all([
     getAll('recurrentes'), getAll('movimientos'), getConfig(),
   ]);
-  const { auto, porConfirmar } = materializarMes(recs, movs, now.getFullYear(), now.getMonth() + 1, now, cfg);
-  if (auto.length) {
-    await bulkPut('movimientos', auto);
+  const { auto, porConfirmar, vinculos } = materializarMes(recs, movs, now.getFullYear(), now.getMonth() + 1, now, cfg);
+  // Cobro automático con un cargo ya existente (a mano o de un extracto): se
+  // enlaza al fijo en vez de generar otro, para que no cuente doble.
+  const enlazados = [];
+  for (const v of (vinculos || [])) {
+    const orig = movs.find((m) => m && m.id === v.movId);
+    if (orig) enlazados.push(actualizar(orig, { recurrenteId: v.recurrenteId, esFijo: true, esHormiga: false }));
+  }
+  if (auto.length || enlazados.length) {
+    await bulkPut('movimientos', [...auto, ...enlazados]);
     refreshActive('movimientos');
+    refreshActive('hoy');
   }
   // Sin popup automático: los pendientes viven en la campana (no molesta al arrancar).
   pendientesFijos = porConfirmar;
@@ -732,7 +740,7 @@ async function confirmarPendientes(pendientes) {
         fecha: sol.fecha, monto, tipo: 'gasto',
         categoria: sol.categoria || '', comercio: sol.comercio || '',
         cuenta: sol.cuenta, fuente: 'recurrente', esFijo: true,
-        recurrenteId: sol.recurrenteId,
+        recurrenteId: sol.recurrenteId, ambito: sol.ambito,
       });
       await bulkPut('movimientos', [mov]);
     }

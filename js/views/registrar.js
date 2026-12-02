@@ -11,7 +11,7 @@
 
 import { get, put, getConfig, saveConfig, getAll, query } from '../db.js';
 import {
-  crearMovimiento, actualizar, validarMovimiento, derivarEsHormiga, crearIngreso, AMBITOS,
+  crearMovimiento, actualizar, validarMovimiento, derivarEsHormiga, crearIngreso, AMBITOS, AMBITO_ETIQUETAS,
 } from '../model.js';
 import { formatCOP } from '../money.js';
 import { catalogoVisible, categoriaPorId } from '../categories.js';
@@ -337,9 +337,6 @@ function cuentaSelector() {
 }
 
 /* Selector de ámbito: de quién es el gasto. Solo «Personal» cuenta para el techo. */
-const AMBITO_ETIQUETAS = Object.freeze({
-  personal: 'Personal', negocio: 'Negocio', terceros: 'De otra persona', reembolsable: 'Me lo devuelven', excluido: 'No contar',
-});
 function ambitoSelector() {
   const chips = AMBITOS.map((a) => `
     <button type="button" class="acct-chip${STATE.ambito === a ? ' is-sel' : ''}" data-ambito="${a}">${AMBITO_ETIQUETAS[a]}</button>`).join('');
