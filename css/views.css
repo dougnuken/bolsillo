@@ -3164,3 +3164,29 @@ select.field__input::-ms-expand { display: none; }
 .fmes__list--aparte .fmes__name, .fmes__list--aparte .fmes__amt { color: var(--text-2); }
 .fmes__otros { font-size: var(--fs-xs); color: var(--text-2); }
 .fmes__head .fijos-card__val { flex: none; white-space: nowrap; }
+
+/* ---- Topes por categoría (modo techo) ---- */
+.topes { display: flex; flex-direction: column; gap: var(--sp-3); margin-top: var(--gap-bento); padding: var(--sp-4) var(--sp-5); }
+.topes__sub, .topes__aviso { font-size: var(--fs-xs); color: var(--text-2); }
+.topes__sub strong { color: var(--text-1); font-weight: var(--fw-semibold); }
+.topes__aviso { color: var(--semaforo-rojo-text); }
+.topes__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.tope { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-3) 0; }
+.tope + .tope { border-top: 1px solid var(--line-1); }
+.tope__top { display: flex; align-items: center; gap: var(--sp-3); }
+.tope__name { font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--text-1); min-width: 0; overflow-wrap: anywhere; }
+.tope__track { display: block; height: 6px; border-radius: var(--r-full); background: var(--track); overflow: hidden; margin-top: var(--sp-1); }
+.tope__fill { display: block; height: 100%; width: 0; border-radius: inherit; transition: width var(--dur-slow) var(--ease); }
+.tope__fill--verde { background: var(--semaforo-verde); }
+.tope__fill--ambar { background: var(--semaforo-ambar); }
+.tope__fill--rojo { background: var(--semaforo-rojo); }
+@media (prefers-reduced-motion: reduce) { .tope__fill { transition: none; } }
+.tope__gastado, .tope__nota { font-size: var(--fs-xs); color: var(--text-2); }
+.tope__quedan { font-size: var(--fs-h3); font-weight: var(--fw-semibold); color: var(--text-1); }
+.tope__quedan--ambar { color: var(--semaforo-ambar-text); }
+.tope__quedan--rojo { color: var(--semaforo-rojo-text); }
+.topes-viva { font-size: var(--fs-sm); color: var(--text-2); text-align: center; margin: var(--sp-2) 0 0; }
+.topes-viva--ambar { color: var(--semaforo-ambar-text); }
+.topes-viva--rojo { color: var(--semaforo-rojo-text); font-weight: var(--fw-semibold); }
+.cfg-presu-reparto { position: sticky; top: 0; z-index: 2; margin: var(--sp-3) 0 0; padding: var(--sp-2) 0; background: var(--papel); font-size: var(--fs-sm); color: var(--text-1); }
+.cfg-presu-reparto--alerta { color: var(--semaforo-rojo-text); font-weight: var(--fw-semibold); }

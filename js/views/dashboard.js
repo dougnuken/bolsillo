@@ -13,6 +13,7 @@ import { calcularEstado, resumenNegocios, historialAhorro, gastoCategoriasCompar
 import { mesesConDatos, etiquetaMes, finDeMes, mesVecino, mesPorDefecto } from '../meses.js';
 import { formatCOP } from '../money.js';
 import { fijosDelMes } from '../fijos-mes.js';
+import { topesPorCategoria } from '../topes.js';
 import { metricaHoy, gastoUltimosDias } from '../hoy-calculos.js';
 import { hoyISO } from '../fechas.js';
 import { categoriaPorId } from '../categories.js';
@@ -419,6 +420,41 @@ function fijosMesHTML(e, fm) {
     </div>`;
 }
 
+/* Modo techo: el techo repartido en topes por categoría y cuánto queda en cada una. */
+function topesHTML(e, tp) {
+  if (!e.modoTecho || !tp || !tp.activo || !tp.topes.length) return '';
+  const resumen = tp.superaTecho
+    ? `<p class="topes__aviso">Tus topes suman <span class="num">${cop(tp.repartido)}</span>, <strong class="num">${cop(-tp.sinRepartir)}</strong> más que tu techo de <span class="num">${cop(tp.techo)}</span>.</p>`
+    : `<p class="topes__sub">Repartido <span class="num">${cop(tp.repartido)}</span> de tu techo de <span class="num">${cop(tp.techo)}</span> · Sin repartir <strong class="num">${cop(tp.sinRepartir)}</strong></p>`;
+  const filas = tp.topes.map((t) => {
+    const cat = categoriaPorId(t.categoriaId);
+    const w = Math.max(0, Math.min(100, Math.round(t.usado * 100)));
+    const pasado = t.teQuedan < 0;
+    const grande = pasado
+      ? `Te pasaste por <span class="num">${cop(t.excedido)}</span>`
+      : `Te quedan <span class="num">${cop(t.teQuedan)}</span>`;
+    const reservado = t.reservado > 0
+      ? `<span class="tope__nota">incluye <span class="num">${cop(t.reservado)}</span> de fijos por pagar</span>` : '';
+    return `
+      <li class="tope ${cat.cls}">
+        <div class="tope__top">
+          <span class="catbar__ic">${cat.icon}</span>
+          <span class="tope__name">${esc(cat.label)}</span>
+        </div>
+        <span class="tope__track"><span class="tope__fill tope__fill--${t.color}" data-w="${w}"></span></span>
+        <span class="tope__gastado">Gastado <span class="num">${cop(t.gastado)}</span> de <span class="num">${cop(t.tope)}</span></span>
+        <strong class="tope__quedan tope__quedan--${t.color}">${grande}</strong>
+        ${reservado}
+      </li>`;
+  }).join('');
+  return `
+    <div class="card topes">
+      <span class="fijos-card__label">Topes por categoría</span>
+      ${resumen}
+      <ul class="topes__list">${filas}</ul>
+    </div>`;
+}
+
 function fijosCardHTML(e) {
   if (e.modoTecho) {
     return `
@@ -679,10 +715,10 @@ function categoriasMesHTML(cc) {
 }
 
 /* Contenido de cada pestaña del Hoy. */
-function panelHTML(tab, e, negocios, historial, recs, catComp, dias10, fijosMes) {
+function panelHTML(tab, e, negocios, historial, recs, catComp, dias10, fijosMes, topes) {
   if (tab === 'analytics') return gaugeCardHTML(e) + flujoCardHTML(historial) + categoriasMesHTML(catComp);
   // dashboard: disponible/gastado + fijos + negocios + en qué se va (+ hormiga)
-  return statRowHTML(e, dias10) + techoCardHTML(e) + (e.modoTecho ? fijosMesHTML(e, fijosMes) : fijosCardHTML(e)) + negociosHTML(negocios) + categoriasHTML(e);
+  return statRowHTML(e, dias10) + techoCardHTML(e) + (e.modoTecho ? fijosMesHTML(e, fijosMes) + topesHTML(e, topes) : fijosCardHTML(e)) + negociosHTML(negocios) + categoriasHTML(e);
 }
 
 /* ---- animaciones (solo transform/opacity/stroke-dashoffset/width) ---- */
@@ -714,7 +750,7 @@ function animarAnillo(body, e) {
 }
 
 function aplicarBarras(body) {
-  body.querySelectorAll('.catbar__fill, .negocio__fill, .catmes__fill').forEach((fill) => {
+  body.querySelectorAll('.catbar__fill, .negocio__fill, .catmes__fill, .tope__fill').forEach((fill) => {
     const w = fill.dataset.w || '0';
     if (prefersReduced) { fill.style.width = w + '%'; return; }
     requestAnimationFrame(() => { fill.style.width = w + '%'; });
@@ -776,7 +812,7 @@ function mostrarPanel(root, tab, datos, animar) {
     vigilarAnimaciones(root);
     return;
   }
-  body.innerHTML = panelHTML(tab, datos.estado, datos.negocios, datos.historial, datos.recs, datos.catComp, datos.dias10, datos.fijosMes);
+  body.innerHTML = panelHTML(tab, datos.estado, datos.negocios, datos.historial, datos.recs, datos.catComp, datos.dias10, datos.fijosMes, datos.topes);
   if (tab === 'analytics') {
     animarAnillo(body, datos.estado);
     indexar(body.querySelectorAll('.ahorro__bar'));
@@ -840,6 +876,7 @@ async function pintar(root) {
   let catComp = null;
   let dias10 = [];
   let fijosMes = null;
+  let topes = null;
   try {
     const [ingresos, movimientos, recurrentes, creditos, config] = await Promise.all([
       getAll('ingresos'), getAll('movimientos'), getAll('recurrentes'), getAll('creditos'), getConfig(),
@@ -864,6 +901,7 @@ async function pintar(root) {
     metricaDia = metricaHoy(movimientos, hoy, config);
     dias10 = gastoUltimosDias(movimientos, hoy, 10, config);
     fijosMes = fijosDelMes({ recurrentes, movimientos, hoy, config });
+    topes = topesPorCategoria({ recurrentes, movimientos, hoy, config });
   } catch (err) {
     console.warn('[Bolsillo] no se pudo calcular el estado de Hoy:', err);
     body.innerHTML = '<p class="hoy-error">No se pudieron cargar tus datos. Reintenta.</p>';
@@ -901,7 +939,7 @@ async function pintar(root) {
   const nameEl = root.querySelector('#hoy-name');
   if (nameEl) nameEl.innerHTML = saludoHTML(nombre);
 
-  const datos = { estado, negocios, historial, recs, catComp, dias10, fijosMes };
+  const datos = { estado, negocios, historial, recs, catComp, dias10, fijosMes, topes };
   root.querySelectorAll('[data-hoy-tab]').forEach((b) => {
     b.addEventListener('click', () => mostrarPanel(root, b.dataset.hoyTab, datos, true));
   });

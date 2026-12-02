@@ -116,7 +116,7 @@ function leerUmbralAmarillo(config) {
 }
 
 /** Color del presupuesto de una categoría según cuánto de él lleva gastado. */
-function colorPresupuesto(total, presupuesto) {
+export function colorPresupuesto(total, presupuesto) {
   if (!(presupuesto > 0)) return null;
   const r = total / presupuesto;
   if (r > 1) return 'rojo';

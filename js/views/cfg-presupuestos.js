@@ -43,6 +43,7 @@ export async function abrirPresupuestos({ onSaved } = {}) {
 
     const html = `
       ${cabecera('Presupuestos por categoría')}
+      ${techo ? `<p class="cfg-presu-reparto" data-reparto role="status"></p>` : ''}
       ${notaCfg('Opcional. Si le pones tope a una categoría, olbo te avisa cuando te acercas. Déjalo vacío para no ponerle límite.')}
       <div class="cfg-presu-list">${filas}</div>
       ${techo ? `<p class="sueldo-hint cfg-presu-aviso" data-aviso hidden></p>` : ''}
@@ -53,6 +54,7 @@ export async function abrirPresupuestos({ onSaved } = {}) {
 
       // Con techo mensual activo: aviso en vivo si los topes por categoría suman más que el techo.
       const aviso = panel.querySelector('[data-aviso]');
+      const reparto = panel.querySelector('[data-reparto]');
       const revisarSuma = () => {
         if (!aviso) return;
         let suma = 0;
@@ -60,6 +62,13 @@ export async function abrirPresupuestos({ onSaved } = {}) {
           const m = parseCOP((i.value || '').trim());
           if (Number.isInteger(m) && m > 0) suma += m;
         });
+        if (reparto) {
+          const falta = techo - suma;
+          reparto.classList.toggle('cfg-presu-reparto--alerta', falta < 0);
+          reparto.textContent = falta < 0
+            ? `Repartido ${formatCOP(suma)} de ${formatCOP(techo)} · te pasaste por ${formatCOP(-falta)}`
+            : `Repartido ${formatCOP(suma)} de ${formatCOP(techo)} · sin repartir ${formatCOP(falta)}`;
+        }
         aviso.hidden = !(suma > techo);
         if (suma > techo) {
           aviso.textContent = `Tus topes suman ${formatCOP(suma)}, más que tu techo de ${formatCOP(techo)}. Revisa para que cuadren.`;

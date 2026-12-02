@@ -21,6 +21,7 @@ import { hoja } from '../overlay.js';
 import { analizarRecibo, MODELO_FOTO_DEFAULT } from '../foto-gasto.js';
 import { interpretarVoz, MODELO_VOZ_DEFAULT, UMBRAL_CONFIANZA } from '../voz-gasto.js';
 import { sugerirFijo } from '../reconciliacion.js';
+import { topeDeCategoria } from '../topes.js';
 import { toast } from '../toast.js';
 import { hoyISO, etiquetaFecha, esISOValida } from '../fechas.js';
 import { abrirFecha } from './fecha-sheet.js';
@@ -112,6 +113,7 @@ async function cargarFuentes() {
   try {
     [recurrentesCache, movimientosCache] = await Promise.all([getAll('recurrentes'), getAll('movimientos')]);
   } catch { recurrentesCache = []; movimientosCache = []; }
+  syncTope();
 }
 
 /* ¿El gasto que se está armando calza con un fijo pendiente? Si sí, reconoce el
@@ -432,6 +434,39 @@ function detallesHTML() {
     </div>` : ''}`;
 }
 
+/* Techo + tope de la categoría elegida (solo gasto personal): cuánto queda y si el
+   monto escrito se pasa. Al editar, el propio movimiento no se cuenta dos veces. */
+function infoTope() {
+  if (esIngreso() || STATE.ambito !== 'personal' || !STATE.categoriaId) return null;
+  const t = topeDeCategoria({
+    movimientos: movimientosCache, recurrentes: recurrentesCache, hoy: new Date(),
+    config: cfg || {}, excluirId: STATE.editId || undefined,
+  }, STATE.categoriaId);
+  if (!t) return null;
+  return { t, label: categoriaPorId(STATE.categoriaId).label };
+}
+function textoTope() {
+  const i = infoTope();
+  if (!i) return { texto: '', cls: '' };
+  const m = montoActual();
+  const sobra = i.t.teQuedan - m;
+  if (m > 0 && sobra < 0) {
+    return { texto: `Con este gasto te pasas por ${formatCOP(-sobra)} en ${i.label}`, cls: ' topes-viva--rojo' };
+  }
+  if (i.t.teQuedan < 0) {
+    return { texto: `Ya te pasaste por ${formatCOP(-i.t.teQuedan)} en ${i.label} este mes`, cls: ' topes-viva--rojo' };
+  }
+  return { texto: `Te quedan ${formatCOP(i.t.teQuedan)} en ${i.label} este mes`, cls: i.t.color === 'verde' ? '' : ` topes-viva--${i.t.color}` };
+}
+function syncTope() {
+  const el = sheetRef && sheetRef.querySelector('#reg-tope');
+  if (!el) return;
+  const { texto, cls } = textoTope();
+  el.hidden = !texto;
+  el.textContent = texto;
+  el.className = 'topes-viva' + cls;
+}
+
 /* «Hoy, 26 de octubre · Débito» bajo el monto: fecha y cuenta de un vistazo. */
 function metaTexto() {
   return [etiquetaFecha(STATE.fecha), STATE.cuenta].filter(Boolean).join(' · ');
@@ -482,6 +517,7 @@ function renderForm() {
       <span class="amt__caret" aria-hidden="true"></span>
     </button>
     <p class="amt__meta">${IC.cal}<span id="reg-meta">${esc(metaTexto())}</span></p>
+    <p class="topes-viva${textoTope().cls}" id="reg-tope" role="status"${textoTope().texto ? '' : ' hidden'}>${esc(textoTope().texto)}</p>
     ${STATE.keypad ? keypadHTML() : ''}
     ${seccion}
     ${detalleHTML()}
@@ -601,6 +637,7 @@ function syncMonto() {
   if (amt) { const m = montoActual(); amt.textContent = m ? formatCOP(m).replace('$', '') : '0'; }
   const save = sheetRef.querySelector('[data-act="guardar"]');
   if (save) save.disabled = !puedeGuardarAhora();
+  syncTope();
 }
 function syncCategoria() {
   sheetRef.querySelectorAll('.cat-chip').forEach((ch) => {
@@ -1277,6 +1314,19 @@ async function agregarFuente() {
   }
 }
 
+/* Tras guardar: cuánto queda en la categoría (o cuánto se pasó). null si no aplica. */
+function mensajeTopeGuardado(mov) {
+  if (mov.ambito && mov.ambito !== 'personal') return null;
+  const t = topeDeCategoria({
+    movimientos: [...movimientosCache, mov], recurrentes: recurrentesCache, hoy: new Date(), config: cfg || {},
+  }, mov.categoria);
+  if (!t) return null;
+  const label = categoriaPorId(mov.categoria).label;
+  return t.teQuedan < 0
+    ? `Te pasaste por ${formatCOP(-t.teQuedan)} en ${label}`
+    : `Te quedan ${formatCOP(t.teQuedan)} en ${label}`;
+}
+
 async function guardar() {
   const monto = montoActual();
   if (monto <= 0) return;
@@ -1333,7 +1383,7 @@ async function guardar() {
       }, { config: cfg || undefined });
       await put('movimientos', mov);
       guardado = mov;
-      toast('Guardado');
+      toast(mensajeTopeGuardado(mov) || 'Guardado');
     }
     clearDraft();
     STATE = fresh();
