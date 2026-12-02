@@ -512,6 +512,8 @@ export function configDefault() {
     umbralHormiga: UMBRAL_HORMIGA_DEFAULT,
     umbralesSemaforo: Object.freeze({ amarillo: 1.25 }),
     presupuestos: Object.freeze({}),
+    // Topes divididos en 2 quincenas: {categoriaId: true}. Ver js/topes.js.
+    quincenas: Object.freeze({}),
     // Techo mensual de gasto de sostenimiento (entero COP) para quien no tiene
     // sueldo. null = modo normal (semáforo contra el sueldo). SIN valor por
     // defecto: lo escribe el usuario y vive solo en su IndexedDB.
@@ -564,6 +566,7 @@ export function crearConfig(datos = {}) {
     umbralesSemaforo: Object.freeze({ ...d.umbralesSemaforo, ...(datos.umbralesSemaforo || {}) }),
     modelos: Object.freeze({ ...d.modelos, ...(datos.modelos || {}) }),
     presupuestos: Object.freeze({ ...d.presupuestos, ...(datos.presupuestos || {}) }),
+    quincenas: Object.freeze({ ...d.quincenas, ...(datos.quincenas || {}) }),
     // cuentas: reemplazo (no merge) — al agregar una cuenta se pasa el arreglo completo.
     cuentas: Object.freeze(Array.isArray(datos.cuentas) ? datos.cuentas.slice() : d.cuentas.slice()),
     // cuentasMeta: merge por nombre (el llamante pasa el mapa parcial o completo).

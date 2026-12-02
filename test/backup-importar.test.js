@@ -150,6 +150,14 @@ test('importar: un presupuesto de una categoría solo local no se pierde', async
   assert.equal(db.estado.config.presupuestos.mercado, 800000);
 });
 
+test('importar: las quincenas por categoría se fusionan como los presupuestos', async () => {
+  const db = dbFalso({ config: { quincenas: { 'usr-mascota': true } } });
+  const backup = respaldoCon({ id: 'config', quincenas: { mercado: true } });
+  await importar(db, backup);
+  assert.equal(db.estado.config.quincenas['usr-mascota'], true);
+  assert.equal(db.estado.config.quincenas.mercado, true);
+});
+
 /* ============================================================
    3) Fusión sin duplicados
    ============================================================ */

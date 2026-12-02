@@ -6,7 +6,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { topesPorCategoria, topeDeCategoria, repartoTecho } from '../js/topes.js';
+import { topesPorCategoria, topeDeCategoria, repartoTecho, textoTopeVivo } from '../js/topes.js';
 import { materializarMes } from '../js/recurring.js';
 import { crearMovimiento, crearRecurrente } from '../js/model.js';
 
@@ -143,4 +143,56 @@ test('gastadoTotal y sinTope: gasto en categorías sin tope, mayor primero', () 
   ] });
   assert.equal(r.gastadoTotal, 250_000);
   assert.deepEqual(r.sinTope, [{ categoriaId: 'hogar', gastado: 70_000 }, { categoriaId: 'salud', gastado: 30_000 }]);
+});
+
+/* ---- quincenas (config.quincenas) ---- */
+const cfgQ = { techoMensual: 5_000_000, presupuestos: { supermercado: 2_000_000, ocio: 300_000 }, quincenas: { supermercado: true } };
+const tq = (hoy, movimientos, id = 'supermercado') => topesPorCategoria({ hoy, config: cfgQ, movimientos }).topes.find((x) => x.categoriaId === id);
+
+test('quincena día 10, gastado menor a la mitad: te quedan de la 1ª, sin adelanto', () => {
+  const r = tq('2026-06-10', [mov('2026-06-05', 600_000)]);
+  assert.deepEqual(r.quincena, { activa: true, mitad: 1_000_000, enPrimera: true, quedanPrimera: 400_000, adelanto: 0 });
+  assert.equal(r.color, 'verde');
+  assert.equal(r.teQuedan, 1_400_000);
+});
+
+test('quincena día 10, gastado mayor a la mitad: ámbar y adelanto', () => {
+  const r = tq('2026-06-10', [mov('2026-06-05', 1_150_000)]);
+  assert.equal(r.quincena.adelanto, 150_000);
+  assert.equal(r.quincena.quedanPrimera, -150_000);
+  assert.equal(r.color, 'ambar');
+});
+
+test('quincena día 10, pasado del tope entero: sigue rojo', () => {
+  assert.equal(tq('2026-06-10', [mov('2026-06-05', 2_100_000)]).color, 'rojo');
+});
+
+test('quincena día 20: se comporta normal (sin aviso de adelanto)', () => {
+  const r = tq('2026-06-20', [mov('2026-06-05', 1_150_000)]);
+  assert.equal(r.quincena.enPrimera, false);
+  assert.equal(r.quincena.adelanto, 0);
+  assert.equal(r.quincena.quedanPrimera, null);
+  assert.equal(r.color, 'verde');
+});
+
+test('categoría sin quincena: sin cambios (quincena null, color normal)', () => {
+  const r = tq('2026-06-10', [mov('2026-06-05', 200_000, { categoria: 'ocio' })], 'ocio');
+  assert.equal(r.quincena, null);
+  assert.equal(r.color, 'verde');
+  assert.equal(r.teQuedan, 100_000);
+});
+
+test('textoTopeVivo: 1ª quincena dice cuánto queda para la quincena y avisa el adelanto', () => {
+  const fmt = (n) => '$' + n;
+  const r = tq('2026-06-10', [mov('2026-06-05', 600_000)]);
+  assert.equal(textoTopeVivo(r, 0, 'Súper', fmt).texto, 'Te quedan $400000 para la 1ª quincena en Súper');
+  assert.equal(textoTopeVivo(r, 100_000, 'Súper', fmt).texto, 'Te quedan $300000 para la 1ª quincena en Súper');
+  const a = textoTopeVivo(r, 500_000, 'Súper', fmt);
+  assert.equal(a.texto, 'Con este gasto te adelantas $100000 de la 2ª quincena en Súper');
+  assert.equal(a.cls, ' topes-viva--ambar');
+  const ya = tq('2026-06-10', [mov('2026-06-05', 1_150_000)]);
+  assert.equal(textoTopeVivo(ya, 0, 'Súper', fmt).texto, 'Ya te adelantaste $150000 de la 2ª quincena en Súper');
+  const d20 = tq('2026-06-20', [mov('2026-06-05', 600_000)]);
+  assert.equal(textoTopeVivo(d20, 0, 'Súper', fmt).texto, 'Te quedan $1400000 en Súper este mes');
+  assert.equal(textoTopeVivo(r, 1_500_000, 'Súper', fmt).cls, ' topes-viva--rojo');
 });

@@ -21,7 +21,7 @@ import { hoja } from '../overlay.js';
 import { analizarRecibo, MODELO_FOTO_DEFAULT } from '../foto-gasto.js';
 import { interpretarVoz, MODELO_VOZ_DEFAULT, UMBRAL_CONFIANZA } from '../voz-gasto.js';
 import { sugerirFijo } from '../reconciliacion.js';
-import { topeDeCategoria } from '../topes.js';
+import { topeDeCategoria, textoTopeVivo } from '../topes.js';
 import { toast } from '../toast.js';
 import { hoyISO, etiquetaFecha, esISOValida } from '../fechas.js';
 import { abrirFecha } from './fecha-sheet.js';
@@ -448,17 +448,7 @@ function infoTope() {
 function textoTope() {
   const i = infoTope();
   if (!i) return { texto: '', cls: '' };
-  const m = montoActual();
-  const sobra = i.t.teQuedan - m;
-  if (m > 0 && sobra < 0) {
-    return { texto: `Con este gasto te pasas por ${formatCOP(-sobra)} en ${i.label}`, cls: ' topes-viva--rojo' };
-  }
-  if (i.t.teQuedan < 0) {
-    return { texto: `Ya te pasaste por ${formatCOP(-i.t.teQuedan)} en ${i.label} este mes`, cls: ' topes-viva--rojo' };
-  }
-  const cls = i.t.color === 'verde' ? '' : ` topes-viva--${i.t.color}`;
-  if (m > 0) return { texto: `Después de este gasto te quedan ${formatCOP(sobra)} en ${i.label}`, cls };
-  return { texto: `Te quedan ${formatCOP(i.t.teQuedan)} en ${i.label} este mes`, cls };
+  return textoTopeVivo(i.t, montoActual(), i.label, formatCOP);
 }
 function syncTope() {
   const el = sheetRef && sheetRef.querySelector('#reg-tope');

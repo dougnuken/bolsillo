@@ -447,6 +447,14 @@ function topesHTML(e, tp) {
       : `Quedan <span class="num">${cop(t.teQuedan)}</span>`;
     const reservado = t.reservado > 0
       ? `<span class="tope__nota">Fijo por pagar <span class="num">${cop(t.reservado)}</span></span>` : '';
+    const q = t.quincena;
+    let lineaQ = '';
+    if (q && q.activa) {
+      if (!q.enPrimera) lineaQ = '<span class="tope__quincena">2ª quincena</span>';
+      else if (q.adelanto > 0) lineaQ = `<span class="tope__quincena tope__quincena--ambar">Te adelantaste <span class="num">${cop(q.adelanto)}</span> de la 2ª quincena</span>`;
+      else lineaQ = `<span class="tope__quincena">1ª quincena: te quedan <span class="num">${cop(q.quedanPrimera)}</span></span>`;
+    }
+    const mitad = q && q.activa ? '<span class="tope__mitad" aria-hidden="true"></span>' : '';
     return `
       <li class="tope ${cat.cls}">
         <div class="tope__top">
@@ -454,8 +462,9 @@ function topesHTML(e, tp) {
           <span class="tope__name">${esc(cat.label)}</span>
           <strong class="tope__quedan tope__quedan--${t.color}">${grande}</strong>
         </div>
-        <span class="tope__track"><span class="tope__fill tope__fill--${t.color}" data-w="${w}"></span></span>
+        <span class="tope__track${mitad ? ' tope__track--quincena' : ''}"><span class="tope__fill tope__fill--${t.color}" data-w="${w}"></span>${mitad}</span>
         <span class="tope__gastado">Gastado <span class="num">${cop(t.gastado)}</span> de <span class="num">${cop(t.tope)}</span></span>
+        ${lineaQ}
         ${reservado}
       </li>`;
   }).join('');

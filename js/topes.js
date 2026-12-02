@@ -12,6 +12,8 @@
                  Es solo INFORMATIVO ("fijo por pagar"): no entra en teQuedan,
                  usado ni color — la barra de un tope refleja lo gastado.
    · orden     = por tope descendente (las categorías grandes arriba).
+   · quincena  = opcional (config.quincenas[id] === true): días 1–15 la meta es
+                 la mitad del tope; pasarse = "adelantar" la 2ª quincena (ámbar).
    ============================================================ */
 
 import {
@@ -36,6 +38,34 @@ export function leerTopes(config) {
   return out;
 }
 
+/** Categorías con el tope dividido en 2 quincenas: { categoriaId: true }. */
+export function leerQuincenas(config) {
+  const out = {};
+  const q = (config && config.quincenas) || {};
+  for (const [id, v] of Object.entries(q)) if (v === true) out[id] = true;
+  return out;
+}
+
+/** Último día de la 1ª quincena (inclusive). */
+export const DIA_FIN_PRIMERA_QUINCENA = 15;
+
+/**
+ * Estado de la quincena de un tope. PURA.
+ * Días 1–15: la mitad del tope es la meta; pasarse de ella es "adelantar" la 2ª.
+ * Desde el 16 el tope se comporta normal (enPrimera:false, sin aviso extra).
+ */
+export function estadoQuincena(tope, gastado, dia) {
+  const mitad = Math.round(tope / 2);
+  const enPrimera = dia <= DIA_FIN_PRIMERA_QUINCENA;
+  return {
+    activa: true,
+    mitad,
+    enPrimera,
+    quedanPrimera: enPrimera ? mitad - gastado : null,
+    adelanto: enPrimera ? Math.max(0, gastado - mitad) : 0,
+  };
+}
+
 /** Suma de topes y lo que falta (o sobra, si es negativo) por repartir del techo. */
 export function repartoTecho(config) {
   const techo = leerTecho(config);
@@ -55,6 +85,7 @@ export function topesPorCategoria({ movimientos = [], recurrentes = [], hoy = ne
     return { activo: false, techo: null, repartido: 0, sinRepartir: 0, superaTecho: false, diasRestantes: 0, topes: [], gastadoTotal: 0, sinTope: [] };
   }
   const topes = leerTopes(config);
+  const quincenas = leerQuincenas(config);
   const hoyStr = aISO(hoy);
   const prefijo = hoyStr.slice(0, 7);
   const anio = Number(hoyStr.slice(0, 4));
@@ -92,12 +123,20 @@ export function topesPorCategoria({ movimientos = [], recurrentes = [], hoy = ne
     const g = Math.round(gastado[categoriaId] || 0);
     const r = Math.round(reservado[categoriaId] || 0);
     const teQuedan = tope - g;
+    let color = colorPresupuesto(g, tope);
+    let quincena = null;
+    if (quincenas[categoriaId]) {
+      quincena = estadoQuincena(tope, g, dia);
+      // 1ª quincena pasada de la mitad → al menos ámbar (rojo si ya pasó el tope entero)
+      if (quincena.adelanto > 0 && color === 'verde') color = 'ambar';
+    }
     return {
       categoriaId, tope, gastado: g, reservado: r, teQuedan,
       excedido: Math.max(0, g - tope),
       porDia: Math.max(0, Math.round(teQuedan / diasRestantes)),
       usado: g / tope,
-      color: colorPresupuesto(g, tope),
+      color,
+      quincena,
     };
   });
   // mayor tope primero; empate → id estable
@@ -118,4 +157,37 @@ export function topesPorCategoria({ movimientos = [], recurrentes = [], hoy = ne
 export function topeDeCategoria(args, categoriaId) {
   const r = topesPorCategoria(args);
   return r.activo ? (r.topes.find((t) => t.categoriaId === categoriaId) || null) : null;
+}
+
+/**
+ * Texto en vivo del tope al registrar un gasto. PURA.
+ * @param {object} t   fila de topesPorCategoria (con teQuedan, color, quincena)
+ * @param {number} m   monto que se está escribiendo (0 si nada)
+ * @param {string} label nombre de la categoría
+ * @param {(n:number)=>string} fmt formateador (formatCOP)
+ * @returns {{texto:string, cls:string}}
+ */
+export function textoTopeVivo(t, m, label, fmt) {
+  const sobra = t.teQuedan - m;
+  if (m > 0 && sobra < 0) {
+    return { texto: `Con este gasto te pasas por ${fmt(-sobra)} en ${label}`, cls: ' topes-viva--rojo' };
+  }
+  if (t.teQuedan < 0) {
+    return { texto: `Ya te pasaste por ${fmt(-t.teQuedan)} en ${label} este mes`, cls: ' topes-viva--rojo' };
+  }
+  const q = t.quincena;
+  if (q && q.activa && q.enPrimera) {
+    const quedanQ = q.quedanPrimera - m;
+    if (quedanQ < 0) {
+      const texto = m > 0
+        ? `Con este gasto te adelantas ${fmt(-quedanQ)} de la 2ª quincena en ${label}`
+        : `Ya te adelantaste ${fmt(-quedanQ)} de la 2ª quincena en ${label}`;
+      return { texto, cls: ' topes-viva--ambar' };
+    }
+    const cls = t.color === 'verde' ? '' : ` topes-viva--${t.color}`;
+    return { texto: `Te quedan ${fmt(quedanQ)} para la 1ª quincena en ${label}`, cls };
+  }
+  const cls = t.color === 'verde' ? '' : ` topes-viva--${t.color}`;
+  if (m > 0) return { texto: `Después de este gasto te quedan ${fmt(sobra)} en ${label}`, cls };
+  return { texto: `Te quedan ${fmt(t.teQuedan)} en ${label} este mes`, cls };
 }

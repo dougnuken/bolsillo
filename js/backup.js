@@ -112,6 +112,7 @@ export function fusionarConfig(local, importada) {
     // Mapas: se conserva lo local y el archivo agrega/actualiza sus llaves, así
     // un presupuesto de una categoría que solo existe local no se pierde.
     presupuestos: { ...(base.presupuestos || {}), ...(entrante.presupuestos || {}) },
+    quincenas: { ...(base.quincenas || {}), ...(entrante.quincenas || {}) },
     categoriasRenombradas: { ...(base.categoriasRenombradas || {}), ...(entrante.categoriasRenombradas || {}) },
     categoriasEstilo: { ...(base.categoriasEstilo || {}), ...(entrante.categoriasEstilo || {}) },
     categoriasAprendidas: { ...(base.categoriasAprendidas || {}), ...(entrante.categoriasAprendidas || {}) },

@@ -1,6 +1,7 @@
 /* ============================================================
    Bolsillo · views/cfg-presupuestos.js
    Presupuesto mensual OPCIONAL por categoría → config.presupuestos.
+   + config.quincenas (tope dividido en 2 quincenas, opcional).
    budget.js ya los usa para colorear el desglose de "En qué se va".
    ============================================================ */
 
@@ -26,19 +27,28 @@ export async function abrirPresupuestos({ onSaved } = {}) {
   }
 
   const actuales = config.presupuestos || {};
+  const quincenas = config.quincenas || {};
   const techo = Number.isInteger(config.techoMensual) && config.techoMensual > 0 ? config.techoMensual : null;
 
   return hojaNav((api) => {
     const filas = catalogo().map((c) => {
       const v = actuales[c.id];
+      const tiene = Number.isInteger(v) && v > 0;
+      const qId = `presu-q-${esc(c.id)}`;
       return `
-        <label class="cfg-presu">
-          <span class="cfg-presu__ic ${esc(c.cls)}">${c.icon}</span>
-          <span class="cfg-presu__label">${esc(c.label)}</span>
-          <input class="field__input cfg-presu__input" type="text" data-monto inputmode="numeric" autocomplete="off"
-            data-cat="${esc(c.id)}" placeholder="Sin tope"
-            value="${esc(Number.isInteger(v) && v > 0 ? formatCOP(v).replace('$', '') : '')}" />
-        </label>`;
+        <div class="cfg-presu-item">
+          <label class="cfg-presu">
+            <span class="cfg-presu__ic ${esc(c.cls)}">${c.icon}</span>
+            <span class="cfg-presu__label">${esc(c.label)}</span>
+            <input class="field__input cfg-presu__input" type="text" data-monto inputmode="numeric" autocomplete="off"
+              data-cat="${esc(c.id)}" placeholder="Sin tope"
+              value="${esc(tiene ? formatCOP(v).replace('$', '') : '')}" />
+          </label>
+          <label class="cfg-presu__q" for="${qId}"${tiene ? '' : ' hidden'}>
+            <input type="checkbox" class="cfg-presu__qcheck" id="${qId}" data-quincena="${esc(c.id)}"${quincenas[c.id] === true ? ' checked' : ''} />
+            <span>Dividir en 2 quincenas</span>
+          </label>
+        </div>`;
     }).join('');
 
     const html = `
@@ -78,6 +88,13 @@ export async function abrirPresupuestos({ onSaved } = {}) {
         panel.querySelectorAll('[data-cat]').forEach((i) => i.addEventListener('input', revisarSuma));
         revisarSuma();
       }
+      // "Dividir en 2 quincenas" solo aparece cuando la categoría tiene tope.
+      panel.querySelectorAll('[data-cat]').forEach((i) => i.addEventListener('input', () => {
+        const q = panel.querySelector(`[data-quincena="${i.dataset.cat}"]`);
+        if (!q) return;
+        const m = parseCOP((i.value || '').trim());
+        q.closest('.cfg-presu__q').hidden = !(Number.isInteger(m) && m > 0);
+      }));
 
       panel.querySelector('[data-act="guardar"]').addEventListener('click', async () => {
         // Mapa NUEVO: solo entran los topes válidos (>0); el resto se omite.
@@ -97,8 +114,14 @@ export async function abrirPresupuestos({ onSaved } = {}) {
           return;
         }
 
+        // Quincenas: solo para categorías que quedaron con tope.
+        const quincenasNuevas = {};
+        panel.querySelectorAll('[data-quincena]').forEach((chk) => {
+          if (chk.checked && presupuestos[chk.dataset.quincena]) quincenasNuevas[chk.dataset.quincena] = true;
+        });
+
         try {
-          await saveConfig({ presupuestos });
+          await saveConfig({ presupuestos, quincenas: quincenasNuevas });
           toast('Presupuestos guardados');
           if (typeof onSaved === 'function') onSaved();
           api.cerrar(true);

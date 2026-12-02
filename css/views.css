@@ -3205,3 +3205,16 @@ select.field__input::-ms-expand { display: none; }
 .topes__quedan--rojo { color: var(--semaforo-rojo-text); }
 .topes__sin { font-size: var(--fs-xs); color: var(--text-2); margin: 0; }
 .tope__nota { font-style: normal; }
+
+/* Tope dividido en 2 quincenas: marca fina a la mitad de la barra + línea de estado. */
+.tope__track--quincena { position: relative; overflow: visible; }
+.tope__track--quincena .tope__fill { overflow: hidden; }
+.tope__mitad { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: var(--r-full); background: var(--text-2); pointer-events: none; }
+.tope__quincena { font-size: var(--fs-xs); color: var(--text-2); }
+.tope__quincena--ambar { color: var(--semaforo-ambar-text); font-weight: var(--fw-semibold); }
+/* Presupuestos: interruptor "Dividir en 2 quincenas" bajo el monto. */
+.cfg-presu-item { display: flex; flex-direction: column; gap: var(--sp-1); }
+.cfg-presu__q { display: inline-flex; align-items: center; gap: var(--sp-2); align-self: flex-end; min-height: 44px; font-size: var(--fs-sm); color: var(--text-2); cursor: pointer; }
+.cfg-presu__q[hidden] { display: none; }
+.cfg-presu__qcheck { width: 20px; height: 20px; margin: 0; accent-color: var(--lila-tinta); }
+.cfg-presu__qcheck:focus-visible { outline: 2px solid var(--lila-tinta); outline-offset: 2px; }
