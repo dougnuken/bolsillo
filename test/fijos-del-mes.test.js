@@ -8,7 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calcularEstado } from '../js/budget.js';
-import { materializarMes } from '../js/recurring.js';
+import { materializarMes, saltoPorBorrado } from '../js/recurring.js';
 import { fijosDelMes } from '../js/fijos-mes.js';
 import { metricaHoy, gastoUltimosDias } from '../js/hoy-calculos.js';
 import { crearMovimiento, crearRecurrente } from '../js/model.js';
@@ -226,4 +226,16 @@ test('el respaldo conserva ámbito, automático y soloMes del recurrente', () =>
   assert.equal(vuelta.automatico, true);
   assert.equal(vuelta.soloMes, '2026-06');
   assert.equal(JSON.parse(JSON.stringify(b)).datos.movimientos[0].automatico, true);
+});
+
+test('borrar un cobro automático lo salta ese mes y no reaparece', () => {
+  const rec = { id: 'r1', activo: true, automatico: true, monto: 50000, dia: 1, nombre: 'Servicio', categoria: 'servicios' };
+  const mov = { id: 'm1', fecha: '2026-03-01', monto: 50000, automatico: true, recurrenteId: 'r1' };
+  const act = saltoPorBorrado(rec, mov);
+  assert.equal(act.excepciones['2026-03'].saltar, true);
+  assert.equal(rec.excepciones, undefined);
+  assert.equal(saltoPorBorrado(rec, { ...mov, automatico: false }), null);
+  assert.equal(saltoPorBorrado(rec, { ...mov, recurrenteId: 'otro' }), null);
+  const r = materializarMes([act], [], 2026, 3, new Date('2026-03-10T12:00:00'), { techoMensual: 1000000 });
+  assert.equal(r.auto.length, 0);
 });

@@ -193,3 +193,14 @@ export function materializarMes(recurrentes, movimientosExistentes, anio, mes, n
 
   return { auto, porConfirmar, vinculos };
 }
+
+/** Borrar a mano un cobro automático = "saltar este mes" en su recurrente.
+ *  Devuelve el recurrente actualizado (copia) o null si no aplica. Puro. */
+export function saltoPorBorrado(rec, mov) {
+  if (!rec || !mov || mov.automatico !== true || mov.recurrenteId !== rec.id) return null;
+  const clave = typeof mov.fecha === 'string' ? mov.fecha.slice(0, 7) : '';
+  if (!/^\d{4}-\d{2}$/.test(clave)) return null;
+  const excepciones = { ...(rec.excepciones || {}) };
+  excepciones[clave] = { ...(excepciones[clave] || {}), saltar: true };
+  return { ...rec, excepciones };
+}

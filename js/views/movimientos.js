@@ -5,7 +5,8 @@
    Sin estilos inline (CSP style-src 'self').
    ============================================================ */
 
-import { getAll, del, put, getConfig, saveConfig } from '../db.js';
+import { getAll, get, del, put, getConfig, saveConfig } from '../db.js';
+import { saltoPorBorrado } from '../recurring.js';
 import { actualizar, derivarEsHormiga } from '../model.js';
 import { formatCOP, formatMovimiento } from '../money.js';
 import { catalogoVisible, categoriaPorId } from '../categories.js';
@@ -432,6 +433,12 @@ export default {
       if (!ok) return;
       try {
         await del('movimientos', m.id);
+        // Si olbo lo anotó solo (cobro automático), borrarlo = saltar este mes.
+        if (m.automatico === true && m.recurrenteId) {
+          const rec = await get('recurrentes', m.recurrenteId);
+          const act = saltoPorBorrado(rec, m);
+          if (act) await put('recurrentes', act);
+        }
         toast('Movimiento borrado');
         await recargar();
       } catch (err) {
