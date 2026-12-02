@@ -3163,3 +3163,4 @@ select.field__input::-ms-expand { display: none; }
 .fmes__sub { font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--text-2); }
 .fmes__list--aparte .fmes__name, .fmes__list--aparte .fmes__amt { color: var(--text-2); }
 .fmes__otros { font-size: var(--fs-xs); color: var(--text-2); }
+.fmes__head .fijos-card__val { flex: none; white-space: nowrap; }
