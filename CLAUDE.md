@@ -50,7 +50,7 @@ ritmo de gasto del mes va bien contra el sueldo.
   - `ritmo = variableGastado / baseVariable`
   - `razón = ritmo / avance` → 🟢 razón≤1 · 🟡 razón≤1.25 · 🔴 razón>1.25 **o** ritmo≥1
   - Los **recurrentes variables** NO reservan (su monto es referencia; se pregunta el real cada mes).
-  - **Modo techo** (`config.techoMensual`): base = techo − fijos que cuentan (solo ámbito personal, sin créditos); ahí los variables SÍ reservan su estimado hasta que se registra el real, los recurrentes `automatico` cuentan desde el día 1 y generan su movimiento al pasar el día de cobro, y `soloMes` marca un compromiso de un solo mes. Tarjeta «Fijos del mes» en Hoy (`js/fijos-mes.js`). **Topes por categoría** (`js/topes.js`, sobre `config.presupuestos`): `te quedan = tope − gastado − reservado`; tarjeta en Hoy, línea en vivo y toast en Registrar.
+  - **Modo techo** (`config.techoMensual`): base = techo − fijos que cuentan (solo ámbito personal, sin créditos); ahí los variables SÍ reservan su estimado hasta que se registra el real, los recurrentes `automatico` cuentan desde el día 1 y generan su movimiento al pasar el día de cobro, y `soloMes` marca un compromiso de un solo mes. Tarjeta «Fijos del mes» en Hoy (`js/fijos-mes.js`). **Topes por categoría** (`js/topes.js`, sobre `config.presupuestos`): `te quedan = tope − gastado` (el fijo por pagar es solo informativo); tarjeta en Hoy, línea en vivo y toast en Registrar.
 - **Insights derivados (aditivos, testeados):** proyección al cierre, gasto "hormiga" (compras
   chiquitas que se escapan), préstamos "te deben", flujo neto mes a mes, "en qué se va".
 - **Categorías:** identidad (color/ícono), NO estado. Los defaults son **neutros y genéricos**.
@@ -111,7 +111,7 @@ Fuente de verdad: `docs/rediseno/MARCA.md` (marca) y `docs/rediseno/SISTEMA-UI.m
    incidentes; se limpiaron. **Verifica en cada cambio** (`grep -riE "nombres reales" excluyendo
    backups`). Los datos reales viven SOLO en `~/Desktop/bolsillo-privado/`.
 2. **No rompas la matemática del semáforo** (`js/budget.js`). Cambios ahí = **aditivos y testeados**.
-3. **Tests verdes antes de deployar:** `node --test` (hoy 693/693). Nunca publiques con tests rojos.
+3. **Tests verdes antes de deployar:** `node --test` (hoy 698/698). Nunca publiques con tests rojos.
 4. **Version bump en cada cambio de CSS/JS:** sube `CACHE = 'olbo-shell-vN'` en `sw.js` **y** todos
    los `?v=N` de `index.html` (son 7 assets). Sin esto, el SW/caché sirve código viejo.
 5. **Backup/rollback:** existe `backup-tema-coral/` (local, gitignored) + el historial git. Ante un

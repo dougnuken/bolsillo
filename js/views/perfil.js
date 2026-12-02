@@ -6,6 +6,7 @@
    (Reemplaza la antigua vista Ajustes; se llega desde la pestaña Perfil.)
    ============================================================ */
 
+import { APP_VERSION, BUILD } from '../version.js';
 import { getAll, getConfig, saveConfig } from '../db.js';
 import { fotoADataURL } from '../foto-perfil.js';
 import { toast } from '../toast.js';
@@ -30,7 +31,7 @@ import { abrirUmbrales } from './cfg-umbrales.js';
 import { abrirOnboarding } from './onboarding.js';
 import { abrirNombre } from './cfg-nombre.js';
 
-const APP_VERSION = '0.6.0';
+
 
 const CHEVRON =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>';
@@ -302,7 +303,7 @@ export default {
         </section>
 
         <p class="app-foot">
-          olbo · <span class="app-foot__ver num">v${APP_VERSION}</span><br />
+          olbo · <span class="app-foot__ver num">v${APP_VERSION} · build ${BUILD}</span><br />
           Local-first · tus datos no salen de tu iPhone
         </p>`;
 

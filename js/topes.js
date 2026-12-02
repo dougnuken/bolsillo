@@ -1,7 +1,7 @@
 /* ============================================================
    olbo · topes.js — "Topes por categoría" (modo techo)
    Reparte el techo mensual en topes por categoría (config.presupuestos) y dice,
-   por categoría, cuánto queda: tope − gastado − reservado. PURO: sin db ni DOM,
+   por categoría, cuánto queda: tope − gastado (solo gasto REPORTADO). PURO: sin db ni DOM,
    "hoy" inyectable. Sin techo devuelve `activo:false` y nada cambia.
 
    · gastado   = gastos del mes que cuentan para el techo (personal, sin créditos),
@@ -9,6 +9,9 @@
    · reservado = recurrentes del mes aún sin registrar, con la MISMA regla de
                  reserva del techo (exactos por su monto, variables por su
                  estimado; al registrarse pasan a "gastado", nunca ambos).
+                 Es solo INFORMATIVO ("fijo por pagar"): no entra en teQuedan,
+                 usado ni color — la barra de un tope refleja lo gastado.
+   · orden     = por tope descendente (las categorías grandes arriba).
    ============================================================ */
 
 import {
@@ -49,7 +52,7 @@ export function repartoTecho(config) {
 export function topesPorCategoria({ movimientos = [], recurrentes = [], hoy = new Date(), config, excluirId } = {}) {
   const techo = leerTecho(config);
   if (techo == null) {
-    return { activo: false, techo: null, repartido: 0, sinRepartir: 0, superaTecho: false, diasRestantes: 0, topes: [] };
+    return { activo: false, techo: null, repartido: 0, sinRepartir: 0, superaTecho: false, diasRestantes: 0, topes: [], gastadoTotal: 0, sinTope: [] };
   }
   const topes = leerTopes(config);
   const hoyStr = aISO(hoy);
@@ -88,20 +91,27 @@ export function topesPorCategoria({ movimientos = [], recurrentes = [], hoy = ne
   const lista = Object.entries(topes).map(([categoriaId, tope]) => {
     const g = Math.round(gastado[categoriaId] || 0);
     const r = Math.round(reservado[categoriaId] || 0);
-    const teQuedan = tope - g - r;
+    const teQuedan = tope - g;
     return {
       categoriaId, tope, gastado: g, reservado: r, teQuedan,
-      excedido: Math.max(0, -teQuedan),
+      excedido: Math.max(0, g - tope),
       porDia: Math.max(0, Math.round(teQuedan / diasRestantes)),
-      usado: (g + r) / tope,
-      color: colorPresupuesto(g + r, tope),
+      usado: g / tope,
+      color: colorPresupuesto(g, tope),
     };
   });
-  // menor margen relativo primero (el más apretado arriba); empate → mayor tope
-  lista.sort((a, b) => (a.teQuedan / a.tope) - (b.teQuedan / b.tope) || b.tope - a.tope);
+  // mayor tope primero; empate → id estable
+  lista.sort((a, b) => b.tope - a.tope || (a.categoriaId < b.categoriaId ? -1 : a.categoriaId > b.categoriaId ? 1 : 0));
+
+  const gastadoTotal = Object.values(gastado).reduce((a, v) => a + Math.round(v), 0);
+  // gasto del mes en categorías SIN tope (mayor primero)
+  const sinTope = Object.entries(gastado)
+    .filter(([id, v]) => !(id in topes) && Math.round(v) > 0)
+    .map(([categoriaId, v]) => ({ categoriaId, gastado: Math.round(v) }))
+    .sort((a, b) => b.gastado - a.gastado || (a.categoriaId < b.categoriaId ? -1 : 1));
 
   const { repartido, sinRepartir } = repartoTecho(config);
-  return { activo: true, techo, repartido, sinRepartir, superaTecho: sinRepartir < 0, diasRestantes, topes: lista };
+  return { activo: true, techo, repartido, sinRepartir, superaTecho: sinRepartir < 0, diasRestantes, topes: lista, gastadoTotal, sinTope };
 }
 
 /** El tope de una categoría con su "te quedan", o null si no tiene tope / no hay techo. */

@@ -1,6 +1,6 @@
 /* ============================================================
    olbo · test/topes-categoria.test.js
-   Topes por categoría con techo mensual: gastado, reservado, te quedan,
+   Topes por categoría con techo mensual: gastado, reservado (informativo), te quedan = tope − gastado,
    exceso, repartido/sin repartir y compatibilidad sin techo. Cifras ficticias.
    ============================================================ */
 
@@ -27,10 +27,28 @@ test('supermercado: tope 1.400.000, gasto 800.000, te quedan 600.000', () => {
   assert.equal(r.porDia, Math.round(600_000 / 21)); // 21 días: hoy cuenta
 });
 
-test('un fijo pendiente de la categoría se reserva y resta', () => {
+test('un fijo pendiente se informa como reservado pero NO resta de te quedan', () => {
   const r = t({ movimientos: [mov('2026-06-09', 800_000)], recurrentes: [rec()] });
   assert.equal(r.reservado, 200_000);
-  assert.equal(r.teQuedan, 400_000);
+  assert.equal(r.teQuedan, 600_000);
+  assert.equal(r.usado, 800_000 / 1_400_000);
+});
+
+test('categoría con fijo pendiente y sin gasto: barra vacía y te quedan = tope', () => {
+  const r = t({ recurrentes: [rec({ monto: 1_000_000 })] });
+  assert.equal(r.reservado, 1_000_000);
+  assert.equal(r.gastado, 0);
+  assert.equal(r.usado, 0);
+  assert.equal(r.teQuedan, 1_400_000);
+  assert.equal(r.color, 'verde');
+});
+
+test('gasto mayor al tope: excedido = gastado - tope', () => {
+  const r = t({ movimientos: [mov('2026-06-09', 1_650_000)] });
+  assert.equal(r.excedido, 250_000);
+  assert.equal(r.teQuedan, -250_000);
+  assert.equal(r.color, 'rojo');
+  assert.equal(r.porDia, 0);
 });
 
 test('un fijo variable reserva su estimado', () => {
@@ -95,9 +113,11 @@ test('repartido y sin repartir; negativo si los topes pasan el techo', () => {
   assert.equal(pasa.sinRepartir, -200_000);
 });
 
-test('orden: menor margen relativo primero', () => {
+test('orden: por tope descendente, empate por id', () => {
   const r = topesPorCategoria({ hoy: HOY, config, movimientos: [mov('2026-06-09', 280_000, { categoria: 'ocio' }), mov('2026-06-09', 100_000)] });
-  assert.deepEqual(r.topes.map((x) => x.categoriaId), ['ocio', 'supermercado']);
+  assert.deepEqual(r.topes.map((x) => x.categoriaId), ['supermercado', 'ocio']);
+  const e = topesPorCategoria({ hoy: HOY, config: { techoMensual: 5_000_000, presupuestos: { b: 100, a: 100, c: 200 } } });
+  assert.deepEqual(e.topes.map((x) => x.categoriaId), ['c', 'a', 'b']);
 });
 
 test('editar un movimiento no lo cuenta dos veces (excluirId)', () => {
@@ -114,4 +134,13 @@ test('sin techo: inactivo y sin cifras', () => {
 
 test('categoría sin tope: topeDeCategoria devuelve null', () => {
   assert.equal(topeDeCategoria({ hoy: HOY, config }, 'ropa'), null);
+});
+
+test('gastadoTotal y sinTope: gasto en categorías sin tope, mayor primero', () => {
+  const r = topesPorCategoria({ hoy: HOY, config, movimientos: [
+    mov('2026-06-09', 100_000), mov('2026-06-09', 50_000, { categoria: 'ocio' }),
+    mov('2026-06-09', 30_000, { categoria: 'salud' }), mov('2026-06-09', 70_000, { categoria: 'hogar' }),
+  ] });
+  assert.equal(r.gastadoTotal, 250_000);
+  assert.deepEqual(r.sinTope, [{ categoriaId: 'hogar', gastado: 70_000 }, { categoriaId: 'salud', gastado: 30_000 }]);
 });

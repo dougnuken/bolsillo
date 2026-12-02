@@ -406,52 +406,75 @@ function fijosMesHTML(e, fm) {
       <ul class="fmes__list fmes__list--aparte">${fm.noCuentan.map(filaFijoHTML).join('')}</ul>` : '';
   const extra = otros > 0
     ? `<p class="fmes__otros">Más <span class="num">${cop(otros)}</span> de fijos que registraste a mano</p>` : '';
+  const pagados = fm.cuentan.filter((f) => f.estado !== 'pendiente').length;
+  const pendientes = fm.cuentan.length - pagados;
+  const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
   return `
-    <div class="card fmes">
-      <div class="fmes__head">
-        <div>
+    <details class="card fmes">
+      <summary class="fmes__head">
+        <span class="fmes__resumen">
           <span class="fijos-card__label">Fijos del mes</span>
-          <span class="fijos-card__hint">Comprometido <span class="num">${cop(fm.comprometido)}</span> · pagado <span class="num">${cop(fm.pagado)}</span></span>
-        </div>
+          <span class="fijos-card__hint">${plural(pagados, 'pagado', 'pagados')} · ${plural(pendientes, 'pendiente', 'pendientes')}</span>
+        </span>
         <span class="fijos-card__val num">${cop(e.fijosDelMes)}</span>
+        <span class="fmes__chev" aria-hidden="true"></span>
+      </summary>
+      <div class="fmes__body">
+        ${filas ? `<ul class="fmes__list">${filas}</ul>` : ''}
+        ${extra}${aparte}
       </div>
-      ${filas ? `<ul class="fmes__list">${filas}</ul>` : ''}
-      ${extra}${aparte}
-    </div>`;
+    </details>`;
 }
 
-/* Modo techo: el techo repartido en topes por categoría y cuánto queda en cada una. */
+/* Modo techo: "Mis topes del mes". Cada barra se llena con lo GASTADO reportado
+   sobre el tope; el fijo por pagar es solo una nota (no mueve la barra). */
 function topesHTML(e, tp) {
   if (!e.modoTecho || !tp || !tp.activo || !tp.topes.length) return '';
-  const resumen = tp.superaTecho
-    ? `<p class="topes__aviso">Tus topes suman <span class="num">${cop(tp.repartido)}</span>, <strong class="num">${cop(-tp.sinRepartir)}</strong> más que tu techo de <span class="num">${cop(tp.techo)}</span>.</p>`
-    : `<p class="topes__sub">Repartido <span class="num">${cop(tp.repartido)}</span> de tu techo de <span class="num">${cop(tp.techo)}</span> · Sin repartir <strong class="num">${cop(tp.sinRepartir)}</strong></p>`;
+  const pasadoTotal = tp.gastadoTotal > tp.techo;
+  const wTotal = Math.max(0, Math.min(100, Math.round((tp.gastadoTotal / tp.techo) * 100)));
+  const colorTotal = pasadoTotal ? 'rojo' : (tp.gastadoTotal / tp.techo >= 0.85 ? 'ambar' : 'verde');
+  const quedanTotal = pasadoTotal
+    ? `<strong class="topes__quedan topes__quedan--rojo">Te pasaste <span class="num">${cop(tp.gastadoTotal - tp.techo)}</span></strong>`
+    : `<strong class="topes__quedan">Quedan <span class="num">${cop(tp.techo - tp.gastadoTotal)}</span></strong>`;
+  const aviso = tp.superaTecho
+    ? `<p class="topes__aviso">Tus topes suman <span class="num">${cop(tp.repartido)}</span>, <strong class="num">${cop(-tp.sinRepartir)}</strong> más que tu techo.</p>` : '';
   const filas = tp.topes.map((t) => {
     const cat = categoriaPorId(t.categoriaId);
     const w = Math.max(0, Math.min(100, Math.round(t.usado * 100)));
-    const pasado = t.teQuedan < 0;
-    const grande = pasado
-      ? `Te pasaste por <span class="num">${cop(t.excedido)}</span>`
-      : `Te quedan <span class="num">${cop(t.teQuedan)}</span>`;
+    const grande = t.teQuedan < 0
+      ? `Te pasaste <span class="num">${cop(t.excedido)}</span>`
+      : `Quedan <span class="num">${cop(t.teQuedan)}</span>`;
     const reservado = t.reservado > 0
-      ? `<span class="tope__nota">incluye <span class="num">${cop(t.reservado)}</span> de fijos por pagar</span>` : '';
+      ? `<span class="tope__nota">Fijo por pagar <span class="num">${cop(t.reservado)}</span></span>` : '';
     return `
       <li class="tope ${cat.cls}">
         <div class="tope__top">
           <span class="catbar__ic">${cat.icon}</span>
           <span class="tope__name">${esc(cat.label)}</span>
+          <strong class="tope__quedan tope__quedan--${t.color}">${grande}</strong>
         </div>
         <span class="tope__track"><span class="tope__fill tope__fill--${t.color}" data-w="${w}"></span></span>
         <span class="tope__gastado">Gastado <span class="num">${cop(t.gastado)}</span> de <span class="num">${cop(t.tope)}</span></span>
-        <strong class="tope__quedan tope__quedan--${t.color}">${grande}</strong>
         ${reservado}
       </li>`;
   }).join('');
+  let sin = '';
+  if (tp.sinTope && tp.sinTope.length) {
+    const vis = tp.sinTope.slice(0, 3).map((x) => `${esc(categoriaPorId(x.categoriaId).label)} <span class="num">${cop(x.gastado)}</span>`);
+    const mas = tp.sinTope.length - 3;
+    sin = `<p class="topes__sin">Sin tope: ${vis.join(', ')}${mas > 0 ? ` y ${mas} más` : ''}</p>`;
+  }
   return `
     <div class="card topes">
-      <span class="fijos-card__label">Topes por categoría</span>
-      ${resumen}
+      <span class="fijos-card__label">Mis topes del mes</span>
+      <div class="topes__total">
+        <p class="topes__sub">Gastado <strong class="num">${cop(tp.gastadoTotal)}</strong> de <span class="num">${cop(tp.techo)}</span></p>
+        <span class="tope__track tope__track--grueso"><span class="tope__fill tope__fill--${colorTotal}" data-w="${wTotal}"></span></span>
+        ${quedanTotal}
+      </div>
+      ${aviso}
       <ul class="topes__list">${filas}</ul>
+      ${sin}
     </div>`;
 }
 
@@ -717,8 +740,8 @@ function categoriasMesHTML(cc) {
 /* Contenido de cada pestaña del Hoy. */
 function panelHTML(tab, e, negocios, historial, recs, catComp, dias10, fijosMes, topes) {
   if (tab === 'analytics') return gaugeCardHTML(e) + flujoCardHTML(historial) + categoriasMesHTML(catComp);
-  // dashboard: disponible/gastado + fijos + negocios + en qué se va (+ hormiga)
-  return statRowHTML(e, dias10) + techoCardHTML(e) + (e.modoTecho ? fijosMesHTML(e, fijosMes) + topesHTML(e, topes) : fijosCardHTML(e)) + negociosHTML(negocios) + categoriasHTML(e);
+  // dashboard: disponible/gastado + (techo: topes, fijos colapsados, negocios | resto: fijos, negocios, en qué se va)
+  return statRowHTML(e, dias10) + techoCardHTML(e) + (e.modoTecho ? topesHTML(e, topes) + fijosMesHTML(e, fijosMes) + negociosHTML(negocios) : fijosCardHTML(e) + negociosHTML(negocios) + categoriasHTML(e));
 }
 
 /* ---- animaciones (solo transform/opacity/stroke-dashoffset/width) ---- */

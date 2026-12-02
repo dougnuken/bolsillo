@@ -3148,8 +3148,15 @@ select.field__input::-ms-expand { display: none; }
 .cfg-presu-aviso { margin-top: var(--sp-3); }
 
 /* Modo techo (Hoy): "Fijos del mes", compromisos del mes con su estado. */
-.fmes { display: flex; flex-direction: column; gap: var(--sp-3); margin-top: var(--gap-bento); padding: var(--sp-4) var(--sp-5); }
-.fmes__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.fmes { margin-top: var(--gap-bento); padding: var(--sp-3) var(--sp-5); }
+.fmes__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); cursor: pointer; list-style: none; min-height: 44px; }
+.fmes__head::-webkit-details-marker { display: none; }
+.fmes__head:focus-visible { outline: 2px solid var(--lila-tinta); outline-offset: 4px; border-radius: var(--r-sm); }
+.fmes__resumen { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.fmes__chev { flex: none; width: 8px; height: 8px; border-right: 2px solid var(--text-2); border-bottom: 2px solid var(--text-2); transform: rotate(45deg); margin: 0 var(--sp-1) 3px 0; transition: transform var(--dur-fast) var(--ease); }
+.fmes[open] .fmes__chev { transform: rotate(-135deg); margin-bottom: -3px; }
+.fmes__body { display: flex; flex-direction: column; gap: var(--sp-3); padding-top: var(--sp-2); }
+@media (prefers-reduced-motion: reduce) { .fmes__chev { transition: none; } }
 .fmes__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .fmes__row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-3) 0; }
 .fmes__row + .fmes__row { border-top: 1px solid var(--line-1); }
@@ -3174,15 +3181,15 @@ select.field__input::-ms-expand { display: none; }
 .tope { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-3) 0; }
 .tope + .tope { border-top: 1px solid var(--line-1); }
 .tope__top { display: flex; align-items: center; gap: var(--sp-3); }
-.tope__name { font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--text-1); min-width: 0; overflow-wrap: anywhere; }
-.tope__track { display: block; height: 6px; border-radius: var(--r-full); background: var(--track); overflow: hidden; margin-top: var(--sp-1); }
+.tope__name { font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--text-1); min-width: max-content; flex: 1; overflow-wrap: normal; }
+.tope__track { display: block; height: 10px; border-radius: var(--r-full); background: var(--track); overflow: hidden; margin-top: var(--sp-1); }
 .tope__fill { display: block; height: 100%; width: 0; border-radius: inherit; transition: width var(--dur-slow) var(--ease); }
 .tope__fill--verde { background: var(--semaforo-verde); }
 .tope__fill--ambar { background: var(--semaforo-ambar); }
 .tope__fill--rojo { background: var(--semaforo-rojo); }
 @media (prefers-reduced-motion: reduce) { .tope__fill { transition: none; } }
 .tope__gastado, .tope__nota { font-size: var(--fs-xs); color: var(--text-2); }
-.tope__quedan { font-size: var(--fs-h3); font-weight: var(--fw-semibold); color: var(--text-1); }
+.tope__quedan { flex: none; text-align: right; white-space: nowrap; font-size: var(--fs-body, 1rem); font-weight: var(--fw-semibold); color: var(--text-1); }
 .tope__quedan--ambar { color: var(--semaforo-ambar-text); }
 .tope__quedan--rojo { color: var(--semaforo-rojo-text); }
 .topes-viva { font-size: var(--fs-sm); color: var(--text-2); text-align: center; margin: var(--sp-2) 0 0; }
@@ -3190,3 +3197,11 @@ select.field__input::-ms-expand { display: none; }
 .topes-viva--rojo { color: var(--semaforo-rojo-text); font-weight: var(--fw-semibold); }
 .cfg-presu-reparto { position: sticky; top: 0; z-index: 2; margin: var(--sp-3) 0 0; padding: var(--sp-2) 0; background: var(--papel); font-size: var(--fs-sm); color: var(--text-1); }
 .cfg-presu-reparto--alerta { color: var(--semaforo-rojo-text); font-weight: var(--fw-semibold); }
+
+/* Mis topes del mes: resumen total + nota de fijo por pagar + categorías sin tope. */
+.topes__total { display: flex; flex-direction: column; gap: var(--sp-1); }
+.tope__track--grueso { height: 14px; margin: var(--sp-1) 0; }
+.topes__quedan { font-size: var(--fs-h3); font-weight: var(--fw-semibold); color: var(--text-1); }
+.topes__quedan--rojo { color: var(--semaforo-rojo-text); }
+.topes__sin { font-size: var(--fs-xs); color: var(--text-2); margin: 0; }
+.tope__nota { font-style: normal; }
