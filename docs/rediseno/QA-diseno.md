@@ -35,7 +35,7 @@
 9. **F1 deja texto blanco sobre claro.** `--text-inverse` hoy es `#17140F` y se usa en 16 sitios sobre `--grad-cta`/acento (`components.css:51,291,473,972,1342,1403`; `views.css:442,820,883,919,981,1974`). Al volverlo papel (SISTEMA §2) esos botones quedan blancos sobre naranja/lila (≈2:1) hasta F2-F6.
    **Corrección:** en F1 reasignar `--grad-cta`/`--fab-grad` consumidores a `--tinta` (o dejar `--text-inverse` y crear `--sobre-negro`), y crear la esfera con un token propio.
 10. **Navegación solo con íconos.** El inactivo pierde `.tab__label` (`index.html:169-190`); «Personas» (dos siluetas) y «Perfil» (una) son casi iguales. SISTEMA pide `aria-current`, pero los botones son `role="tab"` (`index.html:168`): debe ser `aria-selected` (pendiente conocido de CLAUDE.md §9).
-   **Corrección:** mantener la etiqueta como texto accesible (`visually-hidden`), `aria-selected`, y mostrar la etiqueta también en el activo tras un cambio de ruta; revisar con Marley/Doug si distinguen los dos íconos.
+   **Corrección:** mantener la etiqueta como texto accesible (`visually-hidden`), `aria-selected`, y mostrar la etiqueta también en el activo tras un cambio de ruta; revisar con usuarios reales si distinguen los dos íconos.
 
 ## Menores
 

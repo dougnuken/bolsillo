@@ -15,21 +15,21 @@ import {
 } from '../js/conciencia.js';
 
 const FACTS = {
-  salario: 17_656_569,
-  plataDelMes: 17_656_569,
-  saldoDisponible: 9_568_142,
-  gastadoTotal: 8_088_427,
-  fijosDelMes: 6_650_908,
-  cuotasCredito: 8_452_531,
-  netoMes: 1_115_611,
+  salario: 10_000_000,
+  plataDelMes: 10_000_000,
+  saldoDisponible: 6_000_000,
+  gastadoTotal: 4_000_000,
+  fijosDelMes: 3_000_000,
+  cuotasCredito: 2_500_000,
+  netoMes: 1_200_000,
   etiquetaSemaforo: 'Vas bien',
   topCategorias: [
-    { label: 'Mercado', total: 2_342_780 },
-    { label: 'Hogar', total: 1_532_990 },
+    { label: 'Mercado', total: 1_500_000 },
+    { label: 'Hogar', total: 1_000_000 },
   ],
   creditos: [
-    { entidad: 'Riverside', cuotaMensual: 3_473_840 },
-    { entidad: 'Addi', cuotaMensual: 349_177, saldo: 1_794_096 },
+    { entidad: 'Banco Ejemplo', cuotaMensual: 2_000_000 },
+    { entidad: 'Tienda Ejemplo', cuotaMensual: 300_000, saldo: 1_800_000 },
   ],
 };
 
@@ -41,12 +41,12 @@ const err = (status, cuerpo = {}) => ({ ok: false, status, json: async () => cue
 
 test('construirContexto: incluye las cifras clave formateadas en COP', () => {
   const ctx = construirContexto(FACTS);
-  assert.match(ctx, /Sueldo base mensual: \$17\.656\.569/);
-  assert.match(ctx, /Cuotas de crédito al mes.*\$8\.452\.531/);
-  assert.match(ctx, /Flujo REAL del mes.*\$1\.115\.611/);
-  assert.match(ctx, /Mercado: \$2\.342\.780/);
-  assert.match(ctx, /Riverside.*cuota \$3\.473\.840/);
-  assert.match(ctx, /Addi.*saldo \$1\.794\.096/);
+  assert.match(ctx, /Sueldo base mensual: \$10\.000\.000/);
+  assert.match(ctx, /Cuotas de crédito al mes.*\$2\.500\.000/);
+  assert.match(ctx, /Flujo REAL del mes.*\$1\.200\.000/);
+  assert.match(ctx, /Mercado: \$1\.500\.000/);
+  assert.match(ctx, /Banco Ejemplo.*cuota \$2\.000\.000/);
+  assert.match(ctx, /Tienda Ejemplo.*saldo \$1\.800\.000/);
 });
 
 test('construirContexto: omite lo que no viene (no imprime NaN ni undefined)', () => {
