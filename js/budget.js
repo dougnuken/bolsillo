@@ -28,6 +28,7 @@ const MENSAJES = Object.freeze({
   rojo: 'Gastando más rápido que el mes',
   'sin-config': 'Configura tu sueldo para empezar',
   fijosSuperan: 'Tus gastos fijos ya se comen todo tu sueldo',
+  fijosSuperanTecho: 'Tus gastos fijos ya se comen todo tu techo del mes',
 });
 
 /* ---- helpers de fecha (puros) ---- */
@@ -249,6 +250,129 @@ function calcularFijos(movimientos, recurrentes, creditos, prefijo) {
   };
 }
 
+/* ============================================================
+   MODO TECHO MENSUAL (para quien no tiene sueldo)
+   Misma fórmula del semáforo, pero la base es un techo de gasto de
+   sostenimiento que el usuario define, y SOLO cuenta lo personal:
+   no cuentan créditos ni pagos de crédito, ni lo marcado como negocio,
+   terceros, reembolsable o excluido. ADITIVO: sin techo, nada de esto corre.
+   ============================================================ */
+
+/** Techo mensual válido desde config (entero > 0) o null. */
+export function leerTecho(config) {
+  const t = config && config.techoMensual;
+  return Number.isInteger(t) && t > 0 ? t : null;
+}
+
+/** Ámbito efectivo: ausente o desconocido = personal (retrocompat). */
+const esPersonal = (m) => !m || m.ambito == null || m.ambito === 'personal';
+
+/** ¿Es un movimiento de crédito (pago o cuota)? Nunca cuenta para el techo. */
+const esDeCredito = (m) => !!m && (m.tipo === 'pago_credito' || !!m.creditoId || m.categoria === 'creditos');
+
+/** ¿Este gasto cuenta para el techo? PURA. */
+export function cuentaParaTecho(m) {
+  return !!m && m.tipo === 'gasto' && esPersonal(m) && !esDeCredito(m);
+}
+
+/**
+ * Fijos del mes que cuentan para el techo: fijos registrados (personales, sin
+ * créditos) + recurrentes EXACTOS pendientes (sin crédito, respetando
+ * excepciones). Sin cuotas abstractas de créditos.
+ */
+function calcularFijosTecho(movimientos, recurrentes, prefijo) {
+  let total = 0;
+  const recIds = new Set();
+  for (const m of movimientos) {
+    if (!enMes(m, prefijo) || m.esFijo !== true) continue;
+    if (m.recurrenteId) recIds.add(m.recurrenteId); // aunque no cuente, ya está materializado
+    if (cuentaParaTecho(m)) total += m.monto;
+  }
+  for (const rec of recurrentes) {
+    if (!rec || rec.activo !== true || rec.esVariable === true) continue;
+    if (recIds.has(rec.id)) continue;
+    if (rec.categoria === 'creditos' || rec.creditoId) continue;
+    const exc = rec.excepciones && rec.excepciones[prefijo];
+    if (exc && exc.saltar === true) continue;
+    const monto = exc && esEntero(exc.monto) ? exc.monto : rec.monto;
+    if (esEntero(monto)) total += monto;
+  }
+  return redondear(total);
+}
+
+/** Estado del semáforo con techo. Reusa `base` (días, avance…) y lo sobreescribe. */
+function estadoConTecho({ techo, movs, recs, anio, mesN, prefijo, diasRestantes, avance, base, config }) {
+  const variables = movs
+    .filter((m) => cuentaParaTecho(m) && m.esFijo === false)
+    .map((m) => ({ ...m, montoMes: porcionEnMes(m, anio, mesN) }))
+    .filter((m) => m.montoMes > 0);
+  const variableGastado = redondear(variables.reduce((s, m) => s + m.montoMes, 0));
+  const fijosDelMes = calcularFijosTecho(movs, recs, prefijo);
+  const gastadoQueCuenta = fijosDelMes + variableGastado;
+  const baseVariable = techo - fijosDelMes;
+  const porCategoria = desglosarCategorias(variables, variableGastado, config);
+  const proyeccionVariable = redondear(variableGastado / avance);
+  const proyeccionTotal = fijosDelMes + proyeccionVariable;
+  const disponibleRestante = baseVariable - variableGastado; // = techo - gastadoQueCuenta
+
+  const presup = (config && config.presupuestos) || {};
+  const sumaPresupuestos = Object.values(presup).reduce((s, v) => s + (esEntero(v) && v > 0 ? v : 0), 0);
+
+  const comun = {
+    ...base,
+    modoTecho: true,
+    techoMensual: techo,
+    configurado: true,
+    ingresoEmpleo: 0,
+    plataDelMes: techo,
+    variableGastado,
+    fijosDelMes,
+    fijosCreditos: 0,
+    porCategoria,
+    proyeccionVariable,
+    proyeccionTotal,
+    gastadoQueCuenta,
+    proyeccionVsTecho: proyeccionTotal - techo, // >0 = te pasarías
+    sumaPresupuestos,
+    presupuestosSuperanTecho: sumaPresupuestos > techo,
+    baseVariable,
+    porcentajeIngreso: gastadoQueCuenta / techo,
+    disponibleRestante,
+    // Lo que se puede gastar por día el resto del mes (hoy cuenta). Nunca negativo.
+    disponiblePorDia: Math.max(0, redondear(disponibleRestante / diasRestantes)),
+    saldoDisponible: techo - gastadoQueCuenta,
+  };
+
+  if (baseVariable <= 0) {
+    return Object.freeze({
+      ...comun,
+      color: 'rojo',
+      etiqueta: ETIQUETAS.rojo,
+      mensaje: MENSAJES.fijosSuperanTecho,
+      ritmo: null,
+      razon: null,
+      fijosSuperanIngreso: true,
+    });
+  }
+
+  const ritmo = variableGastado / baseVariable;
+  const razon = ritmo / avance;
+  const amarillo = leerUmbralAmarillo(config);
+  let color;
+  if (razon > amarillo || ritmo >= 1) color = 'rojo';
+  else if (razon > 1) color = 'ambar';
+  else color = 'verde';
+  return Object.freeze({
+    ...comun,
+    color,
+    etiqueta: ETIQUETAS[color],
+    mensaje: MENSAJES[color],
+    ritmo,
+    razon,
+    fijosSuperanIngreso: false,
+  });
+}
+
 /**
  * calcularEstado — corazón del semáforo. PURO y de solo lectura.
  *
@@ -331,6 +455,12 @@ export function calcularEstado({ ingresoEmpleo, movimientos = [], recurrentes = 
     proyeccionVariable,
     proyeccionTotal,
   };
+
+  // --- Modo techo mensual (opcional): reemplaza al sueldo como base ---
+  const techo = leerTecho(config);
+  if (techo != null) {
+    return estadoConTecho({ techo, movs, recs, anio, mesN, prefijo, diasRestantes, avance, base, config });
+  }
 
   // --- Sin sueldo configurado: nada de NaN ni divisiones por cero ---
   // La base del semáforo sigue siendo el SUELDO: sin él no hay ritmo que medir.

@@ -7,6 +7,11 @@
    ============================================================ */
 
 /* ---- enums / constantes ---- */
+/* Ámbito de un movimiento: de quién es el gasto. Solo `personal` cuenta para el
+   techo mensual (los demás se registran pero no pesan). Ausente = personal. */
+export const AMBITOS = Object.freeze(['personal', 'negocio', 'terceros', 'reembolsable', 'excluido']);
+export const AMBITO_DEFAULT = 'personal';
+
 export const TIPOS_MOVIMIENTO = Object.freeze(['gasto', 'ingreso', 'pago_credito', 'transferencia']);
 export const FUENTES_MOVIMIENTO = Object.freeze(['manual', 'foto', 'pdf', 'recurrente', 'voz']);
 /* Fuentes de ingreso: `empleo` es especial (sueldo, base del semáforo, única,
@@ -101,6 +106,9 @@ export function crearMovimiento(datos = {}, { now = new Date(), config } = {}) {
     ingresoId: datos.ingresoId ?? null,
     // Vínculo al crédito que este movimiento paga (pago_credito o fijo).
     creditoId: datos.creditoId ?? null,
+    // Ámbito (personal | negocio | terceros | reembolsable | excluido). Solo el
+    // personal cuenta para el techo mensual. Valor desconocido → personal.
+    ambito: AMBITOS.includes(datos.ambito) ? datos.ambito : AMBITO_DEFAULT,
   };
   base.esHormiga = derivarEsHormiga(base, config ?? configDefault());
 
@@ -126,6 +134,9 @@ export function validarMovimiento(obj = {}) {
   }
   if (!FUENTES_MOVIMIENTO.includes(obj.fuente)) {
     errores.push(`Fuente inválida: "${obj.fuente}". Use uno de: ${FUENTES_MOVIMIENTO.join(', ')}.`);
+  }
+  if (obj.ambito != null && !AMBITOS.includes(obj.ambito)) {
+    errores.push(`Ámbito inválido: "${obj.ambito}". Use uno de: ${AMBITOS.join(', ')}.`);
   }
   if (typeof obj.categoria !== 'string') errores.push('La categoría debe ser texto.');
   if (typeof obj.comercio !== 'string') errores.push('El comercio debe ser texto.');
@@ -485,6 +496,10 @@ export function configDefault() {
     umbralHormiga: UMBRAL_HORMIGA_DEFAULT,
     umbralesSemaforo: Object.freeze({ amarillo: 1.25 }),
     presupuestos: Object.freeze({}),
+    // Techo mensual de gasto de sostenimiento (entero COP) para quien no tiene
+    // sueldo. null = modo normal (semáforo contra el sueldo). SIN valor por
+    // defecto: lo escribe el usuario y vive solo en su IndexedDB.
+    techoMensual: null,
     // Cuentas del usuario (se siembran en el primer arranque desde app.js).
     cuentas: Object.freeze([]),
     // Metadata por cuenta: {nombre: {tipo:'credito'|'debito'}}. Sin entrada = débito.
@@ -553,6 +568,7 @@ export function crearConfig(datos = {}) {
     // categoriasOcultas / categoriasOrden: reemplazo (el llamante pasa el arreglo completo).
     categoriasOcultas: Object.freeze(Array.isArray(datos.categoriasOcultas) ? datos.categoriasOcultas.slice() : d.categoriasOcultas.slice()),
     categoriasOrden: Object.freeze(Array.isArray(datos.categoriasOrden) ? datos.categoriasOrden.slice() : d.categoriasOrden.slice()),
+    techoMensual: Number.isInteger(datos.techoMensual) && datos.techoMensual > 0 ? datos.techoMensual : null,
     onboardingCompletado: datos.onboardingCompletado === true,
   });
 }
